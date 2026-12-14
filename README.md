@@ -56,7 +56,7 @@ uv run classeur-app            # fenêtre native ; --navigateur pour l'ouvrir da
 Choisir un dossier, **Analyser**, lire le plan (gratuit), **Appliquer** (licence),
 **Annuler le dernier rangement** si besoin.
 
-![Le plan proposé par l'appli sur le dossier de démonstration](docs/captures/classeur-plan.png)
+![Le plan proposé par l'appli sur le dossier de démonstration](site/media/classeur-plan.png)
 
 - **Gratuit pour voir, payant pour appliquer.** Tant que la vente n'est pas ouverte, la
   clé de démonstration `CLSR-DEMO-2026` active l'appli. Pour vendre : [docs/vendre-avec-polar.md](docs/vendre-avec-polar.md).
@@ -99,13 +99,14 @@ Developer).
 
 ```bash
 uv run --with playwright python scripts/demo_video.py --repeter   # vérifie chaque étape, captures
-uv run --with playwright python scripts/demo_video.py             # docs/videos/*.mp4
+uv run --with playwright python scripts/demo_video.py             # site/media/*.mp4
 ```
 
 Le script démarre l'appli sur un bac de démonstration fictif dans un Chrome invisible : il
 ne filme pas l'écran et ne touche aucun vrai fichier. Il produit une vidéo paysage
-(53 s, 1280×720) et une verticale pour les réseaux (27 s, 1080×1920). La page de vente est
-[docs/index.html](docs/index.html), publiable avec GitHub Pages (dossier `docs/`), et le plan
+(53 s, 1280×720) et une verticale pour les réseaux (27 s, 1080×1920). Le site de vente est
+dans [site/](site/index.html) : des fichiers statiques, sans serveur ni cookie, prévus pour
+getclasseur.com sur GitHub Pages ([liste du lancement](docs/mettre-en-ligne.md)), et le plan
 de lancement est [docs/plan-de-communication.md](docs/plan-de-communication.md).
 
 ## Pipeline

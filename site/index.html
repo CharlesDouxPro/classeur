@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>classeur · ton bazar de fichiers, rangé par sens</title>
+  <meta name="description" content="classeur lit tes PDF, scans, documents Word et Excel, propose un rangement complet avec des noms clairs, et ne déplace rien sans ton accord. Tout reste sur ton ordinateur. Mac, Windows, Linux.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src https://api.github.com; img-src 'self' data:; media-src 'self'; style-src 'self'; script-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="theme-color" content="#2d6a58">
+  <link rel="icon" href="media/favicon-64.png" type="image/png">
+  <link rel="apple-touch-icon" href="media/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="canonical" href="https://getclasseur.com/">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://getclasseur.com/">
+  <meta property="og:title" content="classeur · ton bazar de fichiers, rangé par sens">
+  <meta property="og:description" content="Un plan de rangement complet, avec des noms clairs. Rien ne bouge sans ton accord, tout s'annule, et tes fichiers restent sur ton ordinateur.">
+  <meta property="og:image" content="https://getclasseur.com/media/og.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:locale" content="fr_FR">
+  <meta name="twitter:card" content="summary_large_image">
+  <script src="site.js" defer></script>
+</head>
+<body>
+
+  <header class="top" id="top">
+    <div class="wrap">
+      <a class="brand" href="#"><img src="media/icone.png" alt="" width="34" height="34">classeur</a>
+      <nav aria-label="Sections">
+        <a href="#demo">Démo</a>
+        <a href="#comment">Comment ça marche</a>
+        <a href="#prix">Prix</a>
+        <a href="#questions">Questions</a>
+        <a class="btn primary sm" href="#telecharger">Télécharger</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <div class="hero">
+      <div class="wrap">
+        <span class="pill"><span class="dot"></span>100 % local · Mac, Windows, Linux</span>
+        <h1>Ton bazar de fichiers, <mark>rangé par sens</mark>.</h1>
+        <p class="lead">classeur lit tes PDF, scans, documents Word et Excel, puis te propose un rangement complet avec des noms clairs. Rien ne bouge sans ton accord, et tout s'annule d'un clic.</p>
+        <div class="ctas">
+          <a class="btn primary" id="hero-download" href="#telecharger">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11m0 0l-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>
+            <span>Télécharger gratuitement</span>
+          </a>
+          <a class="btn ghost" href="#demo">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.5v13a1 1 0 0 0 1.5.86l10.5-6.5a1 1 0 0 0 0-1.72L9.5 4.64A1 1 0 0 0 8 5.5z"/></svg>
+            Voir la démo (50 s)
+          </a>
+        </div>
+        <p class="small">Gratuit pour voir le plan. <strong>9 €</strong> pour ranger, une fois pour toutes. Sans compte, sans abonnement.</p>
+
+        <div class="window" id="demo">
+          <div class="window-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="window-title">classeur · démonstration sur des documents fictifs</span>
+          </div>
+          <video id="demo-video" src="media/classeur-demo-paysage.mp4" poster="media/poster.jpg"
+                 controls muted playsinline loop preload="metadata" width="1280" height="720"
+                 aria-label="Démonstration de classeur : choisir un dossier, voir le plan, appliquer, puis annuler"></video>
+        </div>
+      </div>
+    </div>
+
+    <section id="essai">
+      <div class="wrap center">
+        <p class="tab yellow">Essaie ici</p>
+        <h2>Un clic pour ranger, un clic pour revenir</h2>
+        <p class="intro">Voici un dossier Téléchargements comme on en a tous. Clique sur « Ranger », regarde les nouveaux noms, puis annule. Dans l'appli, c'est pareil, avec tes vrais fichiers.</p>
+
+        <div class="window sandbox" id="sandbox">
+          <div class="window-bar">
+            <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span class="window-title" id="sandbox-title">Téléchargements · 10 éléments en vrac</span>
+            <button class="btn primary sm pulse" id="sandbox-toggle" type="button" aria-pressed="false">Ranger</button>
+          </div>
+          <div class="sandbox-body">
+            <ul class="pile" id="pile">
+              <li class="chip" data-folder="admin"><span class="chip-card"><span class="ext doc">DOCX</span><span class="names"><span class="old">document (3).docx</span><span class="new">2024-08-25 Contrat Immo Rivage.docx</span><span class="was">avant : document (3).docx</span></span></span></li>
+              <li class="chip" data-folder="finances"><span class="chip-card"><span class="ext">PDF</span><span class="names"><span class="old">facture.pdf</span><span class="new">2025-01-15 Facture Électra Énergie.pdf</span><span class="was">avant : facture.pdf</span></span></span></li>
+              <li class="chip" data-folder="photos"><span class="chip-card"><span class="ext img">JPG</span><span class="names"><span class="old">IMG_2041.jpg</span><span class="new">2025-07-15 Photo.jpg</span><span class="was">avant : IMG_2041.jpg</span></span></span></li>
+              <li class="chip" data-folder="finances"><span class="chip-card"><span class="ext">PDF</span><span class="names"><span class="old">document(1).pdf</span><span class="new">2025-02 Bulletin de paie Orion Conseil.pdf</span><span class="was">avant : document(1).pdf</span></span></span></li>
+              <li class="chip" data-folder="kept"><span class="chip-card"><span class="ext code">CODE</span><span class="names"><span class="old">mon-site/</span><span class="new">mon-site/ (projet de code)</span><span class="was">laissé tel quel</span></span></span></li>
+              <li class="chip" data-folder="voyage"><span class="chip-card"><span class="ext txt">TXT</span><span class="names"><span class="old">confirmation.txt</span><span class="new">2025-07-14 Réservation Hôtel Miradouro.txt</span><span class="was">avant : confirmation.txt</span></span></span></li>
+              <li class="chip" data-folder="admin"><span class="chip-card"><span class="ext">PDF</span><span class="names"><span class="old">attestation.pdf</span><span class="new">2025-01-01 Attestation Mutuelle Horizon.pdf</span><span class="was">avant : attestation.pdf</span></span></span></li>
+              <li class="chip" data-folder="finances"><span class="chip-card"><span class="ext">PDF</span><span class="names"><span class="old">releve.pdf</span><span class="new">2025-01-31 Relevé de compte Banque Lumière.pdf</span><span class="was">avant : releve.pdf</span></span></span></li>
+              <li class="chip" data-folder="perso"><span class="chip-card"><span class="ext doc">DOCX</span><span class="names"><span class="old">recette.docx</span><span class="new">Recette Gratin dauphinois.docx</span><span class="was">avant : recette.docx</span></span></span></li>
+              <li class="chip" data-folder="voyage"><span class="chip-card"><span class="ext txt">MD</span><span class="names"><span class="old">lisbonne.md</span><span class="new">2025-07 Itinéraire Lisbonne.md</span><span class="was">avant : lisbonne.md</span></span></span></li>
+            </ul>
+            <div class="folders" id="folders" hidden>
+              <div class="folder" data-folder="finances"><h4><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.5h7A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>Finances<span class="count"></span></h4><ul></ul></div>
+              <div class="folder" data-folder="admin"><h4><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.5h7A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>Administratif<span class="count"></span></h4><ul></ul></div>
+              <div class="folder" data-folder="voyage"><h4><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.5h7A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>Lisbonne<span class="count"></span></h4><ul></ul></div>
+              <div class="folder" data-folder="photos"><h4><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.5h7A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>Photos<span class="count"></span></h4><ul></ul></div>
+              <div class="folder" data-folder="perso"><h4><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 6.5A2.5 2.5 0 0 1 5.5 4h4l2 2.5h7A2.5 2.5 0 0 1 21 9v8.5a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></svg>Personnel<span class="count"></span></h4><ul></ul></div>
+              <div class="folder kept" data-folder="kept"><h4><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Laissé à sa place<span class="count"></span></h4><ul></ul></div>
+            </div>
+          </div>
+          <div class="sandbox-foot">
+            <span id="sandbox-status" role="status">Rien n'a bougé.</span>
+            <span>Les noms viennent du contenu : la date, le type, l'organisme.</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <p class="tab green">Promis</p>
+        <h2>Trois promesses, vérifiables</h2>
+        <p class="intro">Le code source est public : n'importe qui peut vérifier ce que fait l'appli.</p>
+        <div class="grid3">
+          <div class="card">
+            <div class="icon green"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div>
+            <h3>Tes fichiers restent chez toi</h3>
+            <p>Pas de compte, pas de cloud, pas d'intelligence artificielle en ligne. L'analyse tourne sur ton ordinateur, même hors ligne. Seule ta clé de licence est vérifiée sur Internet.</p>
+          </div>
+          <div class="card">
+            <div class="icon yellow"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></div>
+            <h3>Tu vois tout avant</h3>
+            <p>Le plan complet s'affiche d'abord : chaque dossier, chaque nouveau nom, avec l'ancien juste à côté. Tant que tu n'appliques pas, rien ne bouge.</p>
+          </div>
+          <div class="card">
+            <div class="icon blue"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg></div>
+            <h3>Un bouton pour tout remettre</h3>
+            <p>Un journal garde chaque déplacement. « Annuler le dernier rangement » remet tous les fichiers à leur place, avec leur ancien nom.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="comment">
+      <div class="wrap">
+        <p class="tab blue">Comment ça marche</p>
+        <h2>Quatre étapes, deux minutes</h2>
+        <p class="intro">Pour essayer sans risque, l'appli sait créer un dossier de démonstration avec des documents fictifs.</p>
+        <div class="how">
+          <ol class="steps">
+            <li><strong>Choisis un dossier</strong>Téléchargements, un dossier de factures, une vieille clé USB…</li>
+            <li><strong>classeur lit chaque fichier</strong>Le texte des PDF et des documents, et les scans grâce à la reconnaissance de texte de ton système. Il repère le type, la date et l'organisme.</li>
+            <li><strong>Tu regardes le plan</strong>Des dossiers par thème et des noms comme « 2025-01-05 Facture Fibra Télécom.pdf ».</li>
+            <li><strong>Tu appliques, ou pas</strong>Un clic range tout. Un autre clic annule.</li>
+          </ol>
+          <div class="window">
+            <div class="window-bar">
+              <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="window-title">Rangement proposé · 31 fichiers, 7 dossiers</span>
+            </div>
+            <img src="media/plan.jpg" width="1600" height="1075" loading="lazy"
+                 alt="Le plan proposé par classeur : dossiers Administratif et Finances, sous-dossiers Bulletins de paie et Factures, chaque fichier avec son nouveau nom et l'ancien à côté">
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="grid2">
+          <div class="card">
+            <p class="tab lilac">Ce qu'il lit</p>
+            <h3>Les fichiers de tous les jours</h3>
+            <p>Il lit le contenu pour comprendre de quoi parle chaque document. Les autres fichiers sont rangés d'après leur nom et leur type.</p>
+            <div class="formats">
+              <span>PDF</span><span>Scans</span><span>Photos JPEG, PNG, HEIC</span><span>Word</span><span>Excel</span><span>PowerPoint</span><span>Texte</span>
+            </div>
+          </div>
+          <div class="card">
+            <p class="tab rose">Ce qu'il ne touche jamais</p>
+            <h3>Des garde-fous intégrés</h3>
+            <ul class="never">
+              <li>Le disque entier, ton dossier personnel, les dossiers système et d'applications</li>
+              <li>Les projets de code et les pages web enregistrées</li>
+              <li>Les fichiers d'identifiants : clés, mots de passe, codes de secours</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="prix">
+      <div class="wrap center">
+        <p class="tab yellow">Prix</p>
+        <h2>Un seul achat, pour toujours</h2>
+        <p class="intro">Essaie gratuitement sur tes vrais dossiers. Tu paies seulement si le plan te plaît.</p>
+        <div class="prices">
+          <div class="card price">
+            <h3>Essai</h3>
+            <div class="amount">0 €</div>
+            <ul class="ticks">
+              <li>Analyse de tes dossiers, sans limite</li>
+              <li>Plan complet avec les nouveaux noms</li>
+              <li>Dossier de démonstration</li>
+            </ul>
+            <a class="btn ghost" href="#telecharger">Télécharger</a>
+          </div>
+          <div class="card price main">
+            <span class="badge">Prix de lancement</span>
+            <h3>Licence à vie</h3>
+            <div class="amount">9 € <small>au lieu de <s>19 €</s>, TTC, une fois</small></div>
+            <ul class="ticks">
+              <li>Appliquer et annuler les rangements</li>
+              <li>Jusqu'à 3 ordinateurs</li>
+              <li>Sans abonnement, sans compte</li>
+            </ul>
+            <a class="btn primary" data-buy href="#prix" aria-disabled="true">Achat bientôt disponible</a>
+            <p class="small">Paiement sécurisé par Polar.sh. Ta clé arrive par e-mail.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="telecharger">
+      <div class="wrap">
+        <p class="tab green">Télécharger</p>
+        <h2>Pour ton ordinateur</h2>
+        <p class="intro">L'appli tient en un seul fichier, et rien d'autre à télécharger ensuite.</p>
+        <div class="oses">
+          <div class="card os" data-os="mac">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>Mac</h3>
+            <p class="meta">Fichier .dmg · <span data-size="macos-arm64">environ 70 Mo</span></p>
+            <a class="btn primary" data-asset="macos-arm64" href="https://github.com/CharlesDouxPro/classeur/releases/latest">Puce Apple (M1 et suivantes)</a>
+            <p class="alt"><a data-asset="macos-x64" href="https://github.com/CharlesDouxPro/classeur/releases/latest">Mac Intel</a> · <span data-size="macos-x64">environ 75 Mo</span></p>
+          </div>
+          <div class="card os" data-os="windows">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 8h18"/></svg>Windows <span class="tag">bêta</span></h3>
+            <p class="meta">Installeur 64 bits · <span data-size="windows-x64">environ 140 Mo</span></p>
+            <a class="btn primary" data-asset="windows-x64" href="https://github.com/CharlesDouxPro/classeur/releases/latest">Télécharger l'installeur</a>
+          </div>
+          <div class="card os" data-os="linux">
+            <h3><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 17l6-5-6-5"/><path d="M12 19h8"/></svg>Linux <span class="tag">bêta</span></h3>
+            <p class="meta">Archive x86-64 · <span data-size="linux-x64">environ 200 Mo</span></p>
+            <a class="btn primary" data-asset="linux-x64" href="https://github.com/CharlesDouxPro/classeur/releases/latest">Télécharger l'archive</a>
+          </div>
+        </div>
+        <p class="small release-note" id="release-note">Les fichiers sont hébergés sur GitHub, à côté du code source.</p>
+
+        <details class="first-run">
+          <summary>Premier lancement : ton ordinateur va hésiter, c'est normal</summary>
+          <p>L'appli n'est pas encore signée par Apple ni par Microsoft. Ton système demande donc une confirmation la première fois.</p>
+          <ol>
+            <li><strong>Mac</strong> : ouvre le fichier .dmg et glisse classeur dans Applications. Au premier lancement, va dans Réglages Système › Confidentialité et sécurité, puis clique sur « Ouvrir quand même ». Sur macOS 14 et avant, un clic droit sur l'appli puis « Ouvrir » suffit.</li>
+            <li><strong>Windows</strong> : si SmartScreen s'affiche, clique sur « Informations complémentaires », puis « Exécuter quand même ».</li>
+            <li><strong>Linux</strong> : décompresse l'archive et lance <code>classeur/classeur</code>. Sans GTK, l'appli s'ouvre dans ton navigateur.</li>
+          </ol>
+        </details>
+      </div>
+    </section>
+
+    <section id="questions">
+      <div class="wrap">
+        <div class="center">
+          <p class="tab lilac">Questions</p>
+          <h2>Tu te demandes peut-être…</h2>
+        </div>
+        <div class="faq">
+          <details>
+            <summary>Mes documents sont-ils envoyés quelque part ?</summary>
+            <p>Non. Tout se passe sur ton ordinateur, sans compte. Les seules connexions sont le paiement, sur la page de Polar.sh, et la vérification de ta clé de licence : la clé, et rien d'autre. Aucun nom de fichier, aucun contenu.</p>
+          </details>
+          <details>
+            <summary>Et s'il se trompe ?</summary>
+            <p>Ça peut arriver avec un document peu lisible. C'est pour ça que le plan s'affiche avant tout déplacement, et qu'un bouton annule le dernier rangement.</p>
+          </details>
+          <details>
+            <summary>Faut-il payer pour essayer ?</summary>
+            <p>Non. L'analyse et le plan complet sont gratuits, sur tes vrais dossiers et sans limite. La licence sert seulement à appliquer le rangement.</p>
+          </details>
+          <details>
+            <summary>Sur combien d'ordinateurs puis-je l'utiliser ?</summary>
+            <p>Jusqu'à 3 avec la même clé : par exemple ton portable, ton ordinateur fixe et celui de la maison.</p>
+          </details>
+          <details>
+            <summary>Abonnement ? Remboursement ?</summary>
+            <p>Aucun abonnement : un achat unique. Les remboursements passent par Polar.sh, qui encaisse le paiement et t'envoie le reçu.</p>
+          </details>
+          <details>
+            <summary>Qui fait classeur ?</summary>
+            <p>Un développeur indépendant, en France. Le code source est lisible sur GitHub, sous Functional Source License : chaque version passe sous licence Apache 2.0 deux ans après sa sortie.</p>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <div class="wrap">
+        <div class="final">
+          <h2>Retrouve tes fichiers du premier coup</h2>
+          <p>Télécharge, regarde le plan, et décide ensuite.</p>
+          <div class="ctas">
+            <a class="btn primary" href="#telecharger">Télécharger gratuitement</a>
+            <a class="btn ghost" href="#demo">Revoir la démo</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="wrap">
+      <div>
+        <a class="brand" href="#"><img src="media/icone.png" alt="" width="34" height="34">classeur</a>
+        <p>Ce site ne dépose aucun cookie et ne mesure pas tes visites.</p>
+      </div>
+      <nav aria-label="Liens">
+        <a href="https://github.com/CharlesDouxPro/classeur">Code source</a>
+        <a href="https://github.com/CharlesDouxPro/classeur/blob/main/LICENSE">Licence</a>
+        <a href="mentions-legales.html">Mentions légales</a>
+      </nav>
+    </div>
+  </footer>
+
+</body>
+</html>

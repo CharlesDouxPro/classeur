@@ -14,7 +14,8 @@ puis il te verse l'argent sur ton compte bancaire via Stripe.
 
 Frais relevés en décembre 2026 : environ 5 % + 0,50 $ par vente, plus 1,5 % pour une carte hors
 États-Unis, plus environ 0,25 % + 0,25 $ par virement vers ta banque. **Vérifie la grille à jour
-sur polar.sh avant de fixer le prix.** Sur une vente à 5 €, il te reste environ 4 €.
+sur polar.sh avant de fixer le prix.** Exemple : sur une licence payée 9 € TTC avec une carte
+européenne, il te reste environ 6,40 € une fois la TVA (20 %) et les frais retirés.
 
 ## 1. Créer le compte et l'organisation
 
@@ -37,7 +38,8 @@ déclares tes revenus. À vérifier avec l'URSSAF ou un comptable.
 
 1. **Products → New product** : « classeur, licence à vie », **paiement unique** (pas
    d'abonnement), prix en euros.
-2. Prix conseillé par le plan de com : **5 € au lancement**, puis 15 à 19 €.
+2. Prix décidé le 14/12/2026 : **9 € TTC au lancement**, puis **19 €**. Vérifie si Polar
+   ajoute la TVA au prix ou l'inclut : le client doit payer 9 € TTC, comme l'annonce le site.
 3. Ajoute l'avantage (*benefit*) **License Keys** au produit :
    - préfixe : `CLSR` ;
    - limite d'activations : **3** (trois ordinateurs par clé) ;

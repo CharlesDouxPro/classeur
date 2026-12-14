@@ -6,7 +6,7 @@ il ne filme pas l'écran et ne touche à aucun vrai fichier.
     uv run --with playwright python scripts/demo_video.py --repeter   # vérifie chaque étape, captures
     uv run --with playwright python scripts/demo_video.py             # enregistre les vidéos
 
-Sorties dans docs/videos/ (ou --sortie) : WebM de Playwright, puis MP4 (H.264) via ffmpeg.
+Sorties dans site/media/ (ou --sortie) : WebM de Playwright, puis MP4 (H.264) via ffmpeg.
 Méthode du skill ECC « ui-demo » : découvrir, répéter, enregistrer ; curseur visible,
 sous-titres, rythme lent.
 """
@@ -31,7 +31,7 @@ from classeur.app.service import Service
 logger = logging.getLogger("demo")
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_OUT = ROOT / "docs" / "videos"
+DEFAULT_OUT = ROOT / "site" / "media"
 TYPING_DELAY_MS = 45
 CURSOR_SVG = (
     '<svg width="26" height="26" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">'

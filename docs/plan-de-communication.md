@@ -13,12 +13,12 @@ Version de travail du 14 décembre 2026. Les points à confirmer sont regroupés
 > | | État |
 > |---|---|
 > | P1 vrais dossiers | **Fait** dans l'appli. Refusés : racine du disque, dossier personnel lui-même, dossiers système, d'applications ou cachés, projets de code. La ligne de commande reste limitée aux bacs à sable. |
-> | P2 interface | **Faite** : choisir, analyser, plan, appliquer, annuler, licence. Vidéos tournées sur des données fictives (`docs/videos/`). |
+> | P2 interface | **Faite** : choisir, analyser, plan, appliquer, annuler, licence. Vidéos tournées sur des données fictives (`site/media/`). |
 > | P3 annulation | **Testée** automatiquement, y compris un rangement interrompu en route (le message renvoie vers « Annuler »). À refaire à la main sur une copie de vrai dossier pendant la bêta. |
 > | P4 exclusions | **Testées** (projets de code, pages web enregistrées, fichiers d'identifiants). |
 > | P5 téléchargement des modèles | **Sans objet** pour l'appli installable (moteur léger, rien à télécharger). |
 > | P6 achat Polar | **Code prêt et testé** (activation, refus, révocation, hors ligne). Reste à créer le compte Polar et à faire un achat test : `docs/vendre-avec-polar.md`. |
-> | P7 page de vente, dépôt | **Brouillons prêts** (`docs/index.html`, README). Licence choisie : FSL-1.1-ALv2 (`LICENSE`). Reste : titulaire du copyright, domaine, publication. |
+> | P7 page de vente, dépôt | **Site prêt** (`site/`, README). Licence FSL-1.1-ALv2 au nom de Charles Doux. Domaine choisi : getclasseur.com, sur GitHub Pages. Reste : acheter le domaine, mentions légales, mise en ligne après Polar (`docs/mettre-en-ligne.md`). |
 > | P8 binaires | **Mac (Apple Silicon) construit et vérifié**, non signé ; **Linux vérifié sans réseau**. Signature et notarisation : compte Apple Developer requis. |
 > | P9 Windows | Installeur construit par la CI, **jamais testé sur une vraie machine** : ne pas le promettre à J0. |
 
@@ -32,8 +32,8 @@ Version de travail du 14 décembre 2026. Les points à confirmer sont regroupés
 | Alternatives de nom si besoin | Non vérifiées, à tester avec les mêmes contrôles. | « Rangeo », « Tiroir », « Archiviste ». Critère : un nom qui se tape facilement et reste unique dans une recherche. |
 | URL / domaine | Non défini. | Réserver le domaine et le dépôt GitHub avant J-14. |
 | Date de lancement public (J0) | Non fixée. | Elle dépend du mode « vrais dossiers » (prérequis P1). Éviter fin décembre, période creuse en presse, et privilégier un mardi ou mercredi. |
-| Quota « premiers acheteurs à 5 € » | Les faits disent « premiers acheteurs » sans chiffre. | Fixer un nombre ou une date réelle (exemple : les 100 premiers). Sans limite réelle, ne pas écrire de compte à rebours. |
-| Prix définitif (15 € ou 19 €) | Fourchette seulement. | Trancher avant J-7. Ce plan utilise « 15 à 19 € » tant que ce n'est pas fait. |
+| Quota « premiers acheteurs à 9 € » | Les faits disent « premiers acheteurs » sans chiffre. | Fixer un nombre ou une date réelle (exemple : les 100 premiers). Sans limite réelle, ne pas écrire de compte à rebours. |
+| Prix définitif | **Décidé le 14/12/2026** : 9 € au lancement, puis 19 €. | Rien à faire. |
 | Politique de remboursement | Non précisée. | Proposition : 14 jours, sans justification. À valider avec les conditions de Polar.sh. |
 | Frais et TVA via Polar.sh | Non vérifiés ici. | Relire les frais et le traitement de la TVA dans la documentation de Polar.sh. |
 | Licence « source disponible » | **Choisie le 14 décembre 2026 : Functional Source License 1.1, licence future Apache 2.0 (FSL-1.1-ALv2).** Lire, modifier, utiliser en interne : permis. Interdit : en faire un produit concurrent payant. Chaque version passe sous Apache 2.0 deux ans après sa sortie. | Ne jamais écrire « open source » : une licence source disponible n'est pas une licence libre. Écrire « code source lisible ». |
@@ -97,7 +97,7 @@ Tu vois le plan de rangement complet avant que le moindre fichier bouge, et tu p
 ### Structure
 - **Voir le plan : gratuit.** Tu choisis un dossier, classeur l'analyse et te montre l'arbre proposé avec les nouveaux noms. Tu ne paies rien pour juger si le résultat est bon.
 - **L'appliquer : payant.** Achat unique, sans abonnement, via Polar.sh (qui gère la TVA).
-- **Tarif** : 5 € pour les premiers acheteurs [À CONFIRMER : quota], puis 15 à 19 € [À CONFIRMER : prix final].
+- **Tarif** : 9 € pour les premiers acheteurs [À CONFIRMER : quota], puis 19 €.
 
 ### Argumentaire
 1. **Tu payes après avoir vu le résultat.** Pas de pari : le plan est devant toi avant l'achat.
@@ -107,7 +107,7 @@ Tu vois le plan de rangement complet avant que le moindre fichier bouge, et tu p
 5. **Face aux projets libres** (LlamaFS, environ 5 000 étoiles ; Local-File-Organizer, environ 2 400 étoiles) : même idée locale, mais ils demandent de savoir installer et lancer un projet en ligne de commande. classeur est une application de bureau.
 
 ### Tarif de lancement
-Le prix de 5 € a une raison réelle : les premiers acheteurs achètent un produit jeune et donnent des retours. Le dire tel quel, avec le quota, et retirer le tarif quand il est atteint. Pas de compte à rebours artificiel.
+Le prix de 9 € a une raison réelle : les premiers acheteurs achètent un produit jeune et donnent des retours. Le dire tel quel, avec le quota, et retirer le tarif quand il est atteint. Pas de compte à rebours artificiel.
 
 ---
 
@@ -180,7 +180,7 @@ Un mardi ou un mercredi, [À CONFIRMER].
 | J+10 | Corrections de bugs publiées : le dire publiquement, en notes de version |
 | J+12 | Post Reddit dans un second subreddit pertinent, si la règle le permet |
 | J+14 | Vidéo : réponse à la question la plus posée (probablement Windows ou confiance) |
-| J+14 | Fin du tarif de 5 € si le quota est atteint [À CONFIRMER] |
+| J+14 | Fin du tarif de 9 € si le quota est atteint [À CONFIRMER] |
 | J+17 | Courriel aux acheteurs : demander un avis, proposer un retour d'usage |
 | J+21 | Article ou fil détaillant le fonctionnement local (ce qui est lu, ce qui reste sur la machine) |
 | J+25 | Bilan public : chiffres honnêtes, ce qui change ensuite (anglais, Windows si testé) |
@@ -238,7 +238,7 @@ Règle générale : lire la barre latérale de chaque subreddit avant de poster,
 - **Format** : post de présentation en anglais dans la communauté (démarche, prix, premiers chiffres réels, ce qui a surpris).
 - **Fréquence** : un post au lancement, un bilan à J+30 avec les vrais chiffres.
 - **Premier message** :
-> I built a desktop app that sorts messy folders by reading what's inside the files, entirely on your machine. Viewing the plan is free, applying it is a one-time purchase (no subscription). Early price is €5 for the first buyers, then €15 to €19. It's a working prototype that is moving to real folders now. I'd like feedback on the pricing and on what you'd want the plan screen to show before you trust it.
+> I built a desktop app that sorts messy folders by reading what's inside the files, entirely on your machine. Viewing the plan is free, applying it is a one-time purchase (no subscription). Early price is €9 for the first buyers, then €19. It works on real folders, with a full undo. I'd like feedback on the pricing and on what you'd want the plan screen to show before you trust it.
 
 ### 5.7 Presse et newsletters tech francophones
 Cibles à contacter (noms réels, contacts à vérifier) :
@@ -318,7 +318,7 @@ Sous le bouton : « Appliquer le rangement : achat unique, sans abonnement. »
 
 **Prix**
 > Voir le plan : gratuit.
-> Appliquer : achat unique, sans abonnement. 5 € pour les premiers acheteurs [quota à confirmer], puis [15 à 19 €, à confirmer].
+> Appliquer : achat unique, sans abonnement. 9 € pour les premiers acheteurs [quota à confirmer], puis 19 €.
 > Paiement par Polar.sh, qui gère la TVA.
 
 **CTA de clôture**
@@ -536,7 +536,7 @@ Ces chiffres sont des hypothèses de travail, pas des prévisions : l'audience d
 | Inscrits liste d'attente (Windows, anglais) | 80 | 300 |
 
 - **Lecture honnête** : un résultat dans la fourchette basse n'est pas un échec pour un premier produit de niche, mais il signale qu'il faut revoir l'accroche ou le chemin de téléchargement. Un taux de remboursement élevé signale un problème de produit, pas de communication.
-- **Revenu** : avec une base de 5 € pour les premiers acheteurs, le revenu des 30 premiers jours sera faible. L'objectif de ces 30 jours est d'apprendre (conversion, retours), pas de rentabiliser.
+- **Revenu** : avec une base de 9 € pour les premiers acheteurs, le revenu des 30 premiers jours sera faible. L'objectif de ces 30 jours est d'apprendre (conversion, retours), pas de rentabiliser.
 
 ### Budget
 | Poste | Montant | Statut |

@@ -11,3 +11,6 @@ sandbox-reel/
 build/
 dist/
 .venv-build/
+
+# Réglages locaux de Claude Code (aperçu du site)
+.claude/
