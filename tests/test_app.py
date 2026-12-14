@@ -320,6 +320,9 @@ def local(service: Service):
     running.stop()
 
 
+SLOW_REQUEST_SECONDS = 300  # le Mac Intel de GitHub met plus de 10 s à analyser le bac de test
+
+
 def _request(
     local: server.LocalServer,
     method: str,
@@ -327,8 +330,9 @@ def _request(
     body: bytes | None = None,
     token: str | None = None,
     host: str | None = None,
+    timeout: float = 10,
 ) -> tuple[int, dict[str, str], bytes]:
-    connection = http.client.HTTPConnection("127.0.0.1", local.port, timeout=10)
+    connection = http.client.HTTPConnection("127.0.0.1", local.port, timeout=timeout)
     headers = {"Host": host or f"127.0.0.1:{local.port}"}
     if token is not None:
         headers[server.TOKEN_HEADER] = token
@@ -408,7 +412,10 @@ def test_bad_bodies_are_rejected(local: server.LocalServer) -> None:
 
 def test_full_flow_through_the_api(local: server.LocalServer, sandbox: Path) -> None:
     def post(path: str, payload: dict[str, Any]) -> dict[str, Any]:
-        status, _, body = _request(local, "POST", path, body=json.dumps(payload).encode(), token=local.token)
+        # Ici l'analyse se fait pendant la requête (pas de thread) : lente sur les machines de CI
+        status, _, body = _request(
+            local, "POST", path, body=json.dumps(payload).encode(), token=local.token, timeout=SLOW_REQUEST_SECONDS
+        )
         data = json.loads(body)
         assert status == 200, data
         return data["data"]

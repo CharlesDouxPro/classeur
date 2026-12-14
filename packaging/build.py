@@ -51,7 +51,6 @@ INNO_DEFAULT = Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe")
 EXCLUDED = ("torch", "torchvision", "transformers", "sentence_transformers", "mlx", "mlx_lm", "llama_cpp",
             "gliner2", "tensorflow", "matplotlib", "IPython", "pytest", "tkinter",
             "readline", "curses",  # GNU readline (GPL) arrive avec le Python de conda ; inutile dans une fenêtre
-            "setuptools", "pkg_resources", "_distutils_hack", "distutils",  # outils d'installation, inutiles
             "pillow_heif")  # son encodeur x265 est sous GPL : l'appli lit les HEIC avec pi-heif  # fmt: skip
 ICON_SIZE = 1024
 ICO_SIZES = [(16, 16), (24, 24), (32, 32), (48, 48), (64, 64), (128, 128), (256, 256)]

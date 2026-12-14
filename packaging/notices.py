@@ -38,9 +38,9 @@ LGPL_MARK = re.compile(r"(?<![\w/-])LGPL|GNU LESSER GENERAL PUBLIC LICENSE", re.
 FORBIDDEN = re.compile(r"^(lib)?(x265|readline)\b", re.IGNORECASE)
 NATIVE = re.compile(r"\.(so|dylib|dll|pyd)(\.|$)", re.IGNORECASE)
 MAX_LICENCE_FIELD = 80  # au-delà, le champ License contient tout le texte, pas un nom
-# Livrés sans être des dépendances de classeur : le lanceur de PyInstaller et packaging, que ses
-# crochets ajoutent. missing_notices vérifie que la liste suffit.
-ALSO = ("pyinstaller", "packaging")
+# Livrés sans être des dépendances de classeur : le lanceur de PyInstaller, et ce que ses crochets
+# ajoutent (packaging, setuptools pour distutils sous Windows). missing_notices vérifie la liste.
+ALSO = ("pyinstaller", "packaging", "setuptools")
 MODULE_KINDS = {"PYMODULE", "PYSOURCE", "EXTENSION"}
 
 MIT_TEXT = """MIT License
