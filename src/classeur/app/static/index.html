@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>classeur</title>
   <link rel="stylesheet" href="app.css">
-  <script src="app.js" defer></script>
+  <script type="module" src="app.js"></script>
 </head>
 <body>
   <header class="topbar">
@@ -51,12 +51,113 @@
         <h2 id="result-title">Rangement proposé</h2>
         <p id="summary" class="summary"></p>
       </div>
-      <p class="free">Rien n'a encore bougé. Voir le plan est gratuit.</p>
+      <p class="free">Rien n'a encore bougé. Voir et retoucher le plan est gratuit.</p>
+
+      <div class="plan-layout">
+      <div class="plan-main">
+      <div class="toolbar" role="toolbar" aria-label="Retoucher le plan">
+        <div class="views" role="group" aria-label="Affichage du plan">
+          <button type="button" class="view" data-view="list" aria-pressed="true">Liste</button>
+          <button type="button" class="view" data-view="graph" aria-pressed="false">Arbre</button>
+        </div>
+        <button id="move-to" type="button" class="secondary small" disabled title="Entrée">Déplacer vers…</button>
+        <button id="edit-undo" type="button" class="secondary small" disabled title="⌘Z ou Ctrl+Z">Annuler la modification</button>
+        <button id="edit-reset" type="button" class="link small" disabled>Revenir au plan proposé</button>
+        <label class="names">
+          <span id="name-style-label">Noms</span>
+          <select id="name-style">
+            <option value="complet">2025-01 Facture Électra Énergie</option>
+            <option value="court">2025-01 Facture</option>
+            <option value="sans_date">Facture Électra Énergie</option>
+            <option value="date_a_la_fin">Facture Électra Énergie 2025-01</option>
+            <option value="original">Noms d'origine</option>
+          </select>
+        </label>
+      </div>
+      <p class="hint how">Glisse les fichiers et les dossiers où tu veux. ⌘-clic ou Ctrl-clic et Maj-clic pour en prendre plusieurs ; double-clic pour renommer.</p>
+
+      <div class="dropzones">
+        <button type="button" class="dropzone" data-drop="new">+ Nouveau dossier</button>
+        <button type="button" class="dropzone" data-drop="keep">Laisser à sa place</button>
+      </div>
+
       <div id="tree" class="tree"></div>
+
+      <section id="kept" class="kept" hidden aria-labelledby="kept-title">
+        <h3 id="kept-title">Laissés à leur place <span id="kept-count" class="count"></span></h3>
+        <p class="hint">Ils ne bougeront pas et gardent leur nom. Glisse-les dans un dossier pour les ranger quand même.</p>
+        <ul class="tree" role="tree" aria-labelledby="kept-title" aria-multiselectable="true"></ul>
+      </section>
       <details id="left" class="left" hidden>
         <summary></summary>
         <ul></ul>
       </details>
+      </div>
+
+      <div class="plan-side">
+      <aside id="preview" class="preview" aria-labelledby="preview-title">
+        <div class="preview-head">
+          <h3 id="preview-title">Aperçu</h3>
+          <button type="button" class="icon" id="preview-close" aria-label="Fermer l'aperçu">×</button>
+        </div>
+        <p id="preview-empty" class="hint">Choisis un fichier pour le voir ici.</p>
+        <div id="preview-body" hidden aria-live="polite">
+          <p id="preview-name" class="preview-name"></p>
+          <p id="preview-was" class="hint"></p>
+          <p id="preview-meta" class="hint"></p>
+          <div id="preview-figure" class="preview-figure"></div>
+          <p id="preview-note" class="hint" hidden></p>
+          <div id="preview-lock" class="preview-lock" hidden>
+            <span>Aperçu flouté : l'aperçu net vient avec la licence.</span>
+            <button type="button" class="link small" id="preview-unlock">Activer</button>
+          </div>
+          <div class="preview-actions">
+            <button type="button" class="secondary small" id="preview-open">Ouvrir</button>
+            <button type="button" class="secondary small" id="preview-reveal">Montrer dans le Finder</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- ---- agent : la carte « Agent classeur » (static/agent.js) -->
+      <section id="agent" class="agent" aria-labelledby="agent-title">
+        <h3 id="agent-title">Agent classeur</h3>
+        <div id="agent-intro">
+          <p>Un petit modèle d'IA qui tourne sur ton ordinateur. Rien ne part sur Internet.</p>
+          <p class="hint">Il fait des tâches simples sur ton plan : regrouper, déplacer, renommer. Il est bien moins fort qu'un grand assistant en ligne : c'est le prix pour que rien ne sorte de chez toi.</p>
+          <p class="hint">Modèle Qwen3.5-0.8B (licence Apache-2.0), téléchargé une fois depuis Hugging Face.</p>
+        </div>
+        <p id="agent-missing" class="hint" hidden>L'agent n'est pas inclus dans cette version de classeur.</p>
+        <div class="agent-actions">
+          <button id="agent-install" type="button" class="secondary small">Installer l'agent</button>
+          <button id="agent-cancel" type="button" class="link small" hidden>Annuler</button>
+        </div>
+        <progress id="agent-progress" class="agent-progress" hidden></progress>
+        <p id="agent-progress-text" class="hint" hidden></p>
+        <form id="agent-form" class="agent-form" hidden>
+          <label for="agent-input" class="hint">Demande une modification du plan</label>
+          <div class="row">
+            <input id="agent-input" type="text" maxlength="300" autocomplete="off" placeholder="ex. : regroupe Factures avec Relevés">
+            <button id="agent-ask" type="submit" class="primary small">Demander</button>
+          </div>
+          <p id="agent-scope" class="hint"></p>
+        </form>
+        <div id="agent-answer" class="agent-answer" hidden aria-live="polite">
+          <p id="agent-question" class="hint"></p>
+          <ul id="agent-lines"></ul>
+          <p id="agent-refusal" hidden></p>
+          <div class="agent-actions">
+            <button id="agent-apply" type="button" class="primary small">Appliquer au plan</button>
+            <button id="agent-no" type="button" class="secondary small">Non</button>
+          </div>
+        </div>
+        <p id="agent-error" class="error" role="alert" hidden></p>
+        <p class="hint agent-links">
+          <a href="#" data-link="agent">En savoir plus</a> · <a href="#" data-link="code">Vérifier le code</a>
+          <button id="agent-remove" type="button" class="link small" hidden>Désinstaller l'agent</button>
+        </p>
+      </section>
+      </div>
+      </div>
     </section>
 
     <div id="message" class="message" role="status" aria-live="polite" hidden></div>
@@ -70,14 +171,60 @@
   <dialog id="licence-dialog" aria-labelledby="licence-title">
     <form id="licence-form">
       <h2 id="licence-title">Activer classeur</h2>
-      <p>Voir le plan est gratuit. Pour appliquer les rangements, colle la clé reçue par courriel après l'achat.</p>
+      <p id="licence-lead">Voir et retoucher le plan est gratuit. Pour l'aperçu net, renommer et appliquer les rangements, colle la clé reçue par courriel après l'achat.</p>
       <input id="licence-key" type="text" placeholder="Ta clé de licence" autocomplete="off" spellcheck="false" aria-label="Clé de licence">
       <p class="error" id="licence-error" hidden></p>
       <p class="note" id="licence-note"></p>
+      <p class="note">Le code de classeur est ouvert : <button type="button" class="link" data-link="code">tu peux vérifier ce qu'il fait</button>.</p>
       <div class="row end">
         <button type="button" class="link" id="buy" hidden>Acheter une licence</button>
         <button type="button" class="secondary" id="licence-cancel">Plus tard</button>
         <button type="submit" class="primary" id="licence-submit">Activer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="licence-info" aria-labelledby="licence-info-title">
+    <form method="dialog">
+      <h2 id="licence-info-title">Licence activée</h2>
+      <p id="licence-since"></p>
+      <p class="note">Une clé marche sur 2 ordinateurs. Pour passer à un autre ordinateur, libère d'abord celui-ci : la clé pourra alors s'activer ailleurs, et ici tout redeviendra verrouillé.</p>
+      <p class="note">Le code de classeur est ouvert : <button type="button" class="link" data-link="code">tu peux vérifier ce qu'il fait</button>.</p>
+      <p class="error" id="release-error" hidden></p>
+      <div class="row end">
+        <button type="button" class="secondary" id="release">Libérer cet ordinateur</button>
+        <button type="submit" class="primary">Fermer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="move-dialog" aria-labelledby="move-title">
+    <form id="move-form">
+      <h2 id="move-title">Déplacer vers…</h2>
+      <p id="move-what" class="note"></p>
+      <input id="move-filter" type="text" placeholder="Nom d'un dossier, existant ou nouveau" autocomplete="off" spellcheck="false"
+             role="combobox" aria-expanded="true" aria-controls="move-options" aria-autocomplete="list" aria-label="Dossier de destination">
+      <ul id="move-options" class="options" role="listbox" aria-label="Dossiers"></ul>
+      <p class="error" id="move-error" hidden></p>
+      <div class="row end">
+        <button type="button" class="secondary" id="move-cancel">Annuler</button>
+        <button type="submit" class="primary">Déplacer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="name-dialog" aria-labelledby="name-title">
+    <form id="name-form">
+      <h2 id="name-title">Renommer</h2>
+      <div class="row name-row">
+        <input id="name-input" type="text" autocomplete="off" spellcheck="false" aria-label="Nouveau nom" maxlength="120">
+        <span id="name-extension" class="extension" hidden></span>
+      </div>
+      <p class="note" id="name-note"></p>
+      <p class="error" id="name-error" hidden></p>
+      <div class="row end">
+        <button type="button" class="secondary" id="name-cancel">Annuler</button>
+        <button type="submit" class="primary" id="name-submit">Renommer</button>
       </div>
     </form>
   </dialog>

@@ -42,7 +42,8 @@ déclares tes revenus. À vérifier avec l'URSSAF ou un comptable.
    ajoute la TVA au prix ou l'inclut : le client doit payer 9 € TTC, comme l'annonce le site.
 3. Ajoute l'avantage (*benefit*) **License Keys** au produit :
    - préfixe : `CLSR` ;
-   - limite d'activations : **3** (trois ordinateurs par clé) ;
+   - limite d'activations : **2** (deux ordinateurs par clé ; « Libérer cet ordinateur », dans
+     l'appli, rend une place) ;
    - pas de date d'expiration.
 4. Copie le **lien de paiement** du produit (*Checkout link*).
 
@@ -73,20 +74,31 @@ Polar a un environnement de test, avec ses propres comptes et ses cartes factice
 
 3. Clique sur **Acheter**, paie avec la carte de test `4242 4242 4242 4242` (date future, code
    quelconque), puis colle la clé reçue par e-mail : le badge passe à « Licence activée ».
-4. Révoque la clé dans le tableau de bord de test, puis relance l'appli : la licence disparaît.
+4. Révoque la clé dans le tableau de bord de test. L'appli ne revérifie qu'une fois par mois :
+   pour le voir tout de suite, mets une date vieille de plus d'un mois dans `checked_at`, dans
+   `licence.json` du dossier de l'appli, puis relance-la : la licence disparaît.
 
 Quand tout marche, mets les valeurs de production (étape 4) et publie une version
 (`git tag v0.1.0`, voir le README).
 
 ## Ce que l'appli envoie à Polar, et rien d'autre
 
-- **À l'activation** : la clé, l'identifiant de ton organisation et l'étiquette
-  « classeur sur Darwin » (ou Windows, Linux). Pas de nom d'ordinateur.
-- **À chaque démarrage** : la clé et l'identifiant d'activation, pour retirer une clé remboursée
-  ou révoquée. Hors ligne, l'appli garde la licence et reste utilisable.
+- **À l'activation** : la clé, l'identifiant de ton organisation, l'étiquette
+  « classeur sur Darwin » (ou Windows, Linux) et une empreinte de l'ordinateur : un SHA-256
+  salé de son identifiant système. Elle ne révèle pas cet identifiant mais reste la même pour
+  cet ordinateur : c'est un pseudonyme, pas de l'anonymat. Pas de nom d'ordinateur. L'empreinte lie la clé à cet ordinateur : copier le fichier de licence chez
+  quelqu'un d'autre ne sert à rien.
+- **Au plus une fois par mois**, au démarrage et en arrière-plan : la clé, l'identifiant
+  d'activation et la même empreinte, pour retirer une clé remboursée ou révoquée. Hors ligne,
+  l'appli garde la licence et reste utilisable.
+- **« Libérer cet ordinateur »** : la clé et l'identifiant d'activation, pour rendre la place.
 - **Jamais** : un nom de fichier, un chemin, un contenu de document.
+
+À mettre dans la **description du produit** (page de paiement), pour que le client le sache
+avant d'acheter : « Licence à vie, jusqu'à 2 ordinateurs. Avec l'agent classeur, un petit
+modèle d'IA qui tourne sur ton ordinateur (530 Mo à télécharger une fois). »
 
 ## Remboursements
 
 Polar rembourse depuis son tableau de bord, et une clé remboursée peut être révoquée. L'appli
-retire la licence au démarrage suivant, si elle est en ligne.
+retire la licence à sa revérification suivante (au plus un mois plus tard), si elle est en ligne.

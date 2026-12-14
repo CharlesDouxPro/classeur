@@ -59,12 +59,15 @@ jobs:
       - name: Construire (sans les modèles, environnement à part)
         env:
           UV_PROJECT_ENVIRONMENT: .venv-build
+          # Mac Intel : llama.cpp se compile ici (pas de paquet prêt), pour tous les processeurs
+          # Intel (pas seulement celui de la CI) et sans Metal : l'agent y tourne sur le processeur
+          CMAKE_ARGS: ${{ matrix.os == 'macos-15-intel' && '-DGGML_NATIVE=OFF -DGGML_METAL=OFF' || '' }}
           MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
-          uv sync --frozen --extra app --no-dev
+          uv sync --frozen --extra app --extra agent --no-dev
           uv run --frozen --with pyinstaller python packaging/build.py
 
       - uses: actions/upload-artifact@v4

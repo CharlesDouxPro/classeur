@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>L'agent classeur : un petit modèle d'IA, chez toi · classeur</title>
+  <meta name="description" content="L'agent classeur retouche ton plan de rangement à partir d'une phrase en français. C'est un petit modèle d'IA qui tourne sur ton ordinateur : rien ne part sur Internet.">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self'; style-src 'self'; script-src 'none'; base-uri 'none'; form-action 'none'">
+  <link rel="icon" href="media/favicon-64.png" type="image/png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="canonical" href="https://getclasseur.com/agent">
+</head>
+<body>
+  <header class="top scrolled">
+    <div class="wrap">
+      <a class="brand" href="index.html"><img src="media/icone.png" alt="" width="34" height="34">classeur</a>
+      <nav aria-label="Sections"><a class="btn primary sm" href="index.html#telecharger">Télécharger</a></nav>
+    </div>
+  </header>
+
+  <main class="wrap text-page">
+    <h1>L'agent classeur</h1>
+    <p>Un petit modèle d'IA qui tourne sur ton ordinateur. Tu lui demandes une retouche en français, il la propose, tu acceptes ou non. Rien ne part sur Internet.</p>
+
+    <h2>En deux mots</h2>
+    <p>Quand classeur a proposé un plan de rangement, tu peux le retoucher à la souris. Avec l'agent, tu peux aussi l'écrire : « regroupe Factures avec Relevés », « mets ces fichiers dans Impôts », « des noms sans la date ». L'agent te montre ce qu'il a compris, en toutes lettres, avec deux boutons : « Appliquer au plan » ou « Non ». Rien ne change sans ton clic, et une retouche de l'agent s'annule comme les autres.</p>
+
+    <h2>Un modèle « local », c'est quoi ?</h2>
+    <p>Le programme qui comprend ta phrase s'appelle un modèle de langue. D'habitude, il tourne dans un centre de données : ta phrase y part, la réponse revient. Celui de classeur se télécharge une fois, puis tourne sur ton ordinateur, comme une calculatrice. Après l'installation, il n'a plus besoin d'Internet.</p>
+
+    <h2>Pourquoi c'est mieux pour tes fichiers</h2>
+    <ul>
+      <li>Tes demandes, les noms de tes dossiers et de tes fichiers ne quittent jamais ton ordinateur.</li>
+      <li>Ça marche hors ligne : dans le train, en avion, sans Wi-Fi.</li>
+      <li>Pas de compte, pas d'abonnement, pas de limite de messages.</li>
+    </ul>
+
+    <h2>Pourquoi il est moins malin que ChatGPT ou Claude</h2>
+    <p>Les grands assistants en ligne tournent sur des machines énormes, avec des modèles des centaines de fois plus gros. Celui de classeur tient en 530 Mo pour tourner sur un ordinateur portable ordinaire. C'est le prix pour que rien ne sorte de chez toi : il ne sait faire que des choses simples.</p>
+    <p>Alors classeur le tient de près :</p>
+    <ul>
+      <li>il ne peut choisir que parmi les dossiers que ta phrase nomme et les fichiers que tu as sélectionnés ;</li>
+      <li>il ne peut proposer que des retouches d'une liste fermée (voir plus bas) ;</li>
+      <li>chaque proposition passe par les mêmes contrôles que le glisser-déposer avant de t'être montrée ;</li>
+      <li>les textes que tu lis sont écrits par classeur, pas par le modèle.</li>
+    </ul>
+    <p>S'il ne comprend pas, il te le dit, et tu peux toujours faire la retouche toi-même à la souris.</p>
+
+    <h2>Ce qu'il sait faire</h2>
+    <ul>
+      <li>Déplacer les fichiers choisis dans un dossier, ou dans un nouveau dossier.</li>
+      <li>Laisser des fichiers à leur place, sans les ranger.</li>
+      <li>Regrouper deux dossiers, ou mettre un dossier dans un autre.</li>
+      <li>Renommer un dossier ou un fichier (l'extension ne change jamais).</li>
+      <li>Changer la façon de nommer les fichiers : date au début ou à la fin, sans date, noms courts, noms d'origine.</li>
+    </ul>
+
+    <h2>Ce qu'il ne fait pas</h2>
+    <ul>
+      <li>Supprimer : classeur ne supprime jamais rien.</li>
+      <li>Mettre en gras, en couleur, changer la police : un nom de fichier n'a pas de mise en forme.</li>
+      <li>Tout ce qui sort du plan : envoyer un mail, répondre à une question, écrire un texte.</li>
+    </ul>
+
+    <h2>Quelques demandes qui marchent</h2>
+    <ul>
+      <li>« mets ces fichiers dans Impôts » (après avoir sélectionné des fichiers)</li>
+      <li>« regroupe Banque avec Finances »</li>
+      <li>« mets le dossier Recettes dans Personnel »</li>
+      <li>« renomme le dossier Divers en Archives »</li>
+      <li>« crée un dossier Garanties pour ce fichier »</li>
+      <li>« je veux des noms plus courts »</li>
+    </ul>
+    <p>Une phrase courte, avec les noms des dossiers tels qu'ils apparaissent dans le plan, marche le mieux.</p>
+
+    <h2>Installer, désinstaller</h2>
+    <ul>
+      <li>L'agent vient avec la licence. Dans la carte « Agent classeur » de l'appli, clique sur « Installer l'agent » : 530 Mo à télécharger une fois.</li>
+      <li>Le modèle vient de Hugging Face (huggingface.co), un site qui héberge des modèles d'IA ouverts. Comme tout site, Hugging Face (et son réseau de diffusion de fichiers) voit ton adresse IP pendant le téléchargement ; il ne reçoit rien d'autre.</li>
+      <li>classeur télécharge toujours la même version et vérifie son empreinte (SHA-256) avant de s'en servir : un fichier abîmé ou modifié est refusé. Si la connexion coupe, l'installation reprend où elle s'était arrêtée.</li>
+      <li>« Désinstaller l'agent », dans la même carte, efface le modèle et libère la place.</li>
+    </ul>
+    <p>Le modèle est Qwen3.5-0.8B, de l'équipe Qwen (Alibaba), publié sous licence Apache 2.0, dans une version compressée par Unsloth.</p>
+
+    <h2>Le code est ouvert</h2>
+    <p>Tu n'as pas à nous croire sur parole : le code de classeur, agent compris, est public. Tu peux vérifier ce qu'il envoie (rien) et ce qu'il fait de ta demande, sur <a href="https://github.com/CharlesDouxPro/classeur">GitHub</a>.</p>
+
+    <p><a href="index.html">← Retour à l'accueil</a></p>
+  </main>
+</body>
+</html>
