@@ -15,11 +15,14 @@ place, avec ce voisin.
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
+import multiprocessing
 import os
 import re
 import sqlite3
 from collections.abc import Callable, Iterator
+from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -44,6 +47,18 @@ SCRIPT_HEAD_BYTES = 64 * 1024  # assez pour voir les imports et les fichiers qu'
 LINKING_EXTENSIONS = (*CODE_EXTENSIONS, ".html", ".htm")
 # Le dossier qu'un navigateur crée à côté d'une page enregistrée (« page.html » + « page_files »)
 SAVED_PAGE_SUFFIXES = ("_files", "-Dateien", "_fichiers")
+# Lecture en parallèle, dans des processus (chacun son pdfium et son OCR : Vision ne va pas plus
+# vite avec des fils, mais 4,5 fois plus vite avec 8 processus). Mesures sur Mac M4 Max :
+# - au-delà de 8 lecteurs, presque plus de gain ; un lecteur monte à 400 Mo avec Vision chargé,
+#   d'où un lecteur pour deux cœurs au plus (4 sur un MacBook Air) ;
+# - chaque lecteur paie le démarrage de son OCR (0,6 s pour Vision) : en dessous d'une centaine
+#   de fichiers, un seul processus, déjà chaud, va aussi vite.
+READERS_MAX = 8
+PARALLEL_MIN_FILES = 96
+FILES_PER_READER = 24
+# Fichiers confiés d'avance à chaque lecteur : assez pour qu'il ne chôme pas, peu pour qu'en
+# quittant l'appli on n'attende pas la lecture de toute la file (Python finit ce qui est confié).
+QUEUED_PER_READER = 2
 
 
 @dataclass
@@ -218,31 +233,34 @@ def scan(
     """
     index = Index(root)
     files, ignored = walk(root)
-    records: list[Record] = []
+    slots: list[Record | None] = []
+    unread: list[tuple[int, Path, str]] = []  # (place dans slots, chemin, empreinte)
     for path in files:
         relative = path.relative_to(root).as_posix()  # « sous/fichier.pdf », même sous Windows
         sha = _sha256(path)
         known = index.by_sha(sha)
         reused = _record(known) if known is not None else None
         if reused is not None and reused.extraction.get("version") == extract_mod.EXTRACTOR_VERSION:
-            record = reused
-            record.path = relative
+            reused.path = relative
+            slots.append(reused)
         else:
-            if progress:
-                progress(relative)
-            kind = detect(path)
-            extraction: Extraction = extract(path, kind)
-            record = Record(
-                path=relative,
-                sha256=sha,
-                size=path.stat().st_size,
-                kind=kind.value,
-                ext_mismatch=extension_mismatch(path, kind),
-                extraction=extraction.to_dict(),
-                fiche=None,
-                fiche_backend=None,
-            )
-        records.append(record)
+            unread.append((len(slots), path, sha))
+            slots.append(None)
+
+    paths = [path for _, path, _ in unread]
+    for i, read in _read_all(paths, root, progress):
+        slot, path, sha = unread[i]
+        slots[slot] = Record(
+            path=path.relative_to(root).as_posix(),
+            sha256=sha,
+            size=read.size,
+            kind=read.kind,
+            ext_mismatch=read.ext_mismatch,
+            extraction=read.extraction.to_dict(),  # version de l'extracteur : celle de ce processus
+            fiche=None,
+            fiche_backend=None,
+        )
+    records = [record for record in slots if record is not None]
 
     if understand is not None:
         todo = [
@@ -258,6 +276,57 @@ def scan(
     index.keep_only({r.path for r in records})
     index.close()
     return records, ignored
+
+
+@dataclass(frozen=True)
+class _Read:
+    """Ce qu'un processus de lecture rend pour un fichier."""
+
+    kind: str
+    ext_mismatch: bool
+    size: int
+    extraction: Extraction
+
+
+def _read(path: Path) -> _Read:
+    kind = detect(path)
+    extraction = extract(path, kind)
+    return _Read(kind.value, extension_mismatch(path, kind), path.stat().st_size, extraction)
+
+
+def _read_all(
+    paths: list[Path], root: Path, progress: Callable[[str], None] | None
+) -> Iterator[tuple[int, _Read]]:
+    """Lit *paths* et rend (rang, lecture), dans l'ordre où les lectures finissent."""
+    readers = _readers(len(paths))
+    if readers <= 1:
+        for i, path in enumerate(paths):
+            if progress:
+                progress(path.relative_to(root).as_posix())
+            yield i, _read(path)
+        return
+    # « spawn » partout : un fork d'un processus qui a des fils (serveur, tâche) peut se bloquer
+    context = multiprocessing.get_context("spawn")
+    waiting = iter(enumerate(paths))
+    queued: dict[Future[_Read], int] = {}
+    with ProcessPoolExecutor(max_workers=readers, mp_context=context) as pool:
+        while True:
+            for i, path in itertools.islice(waiting, readers * QUEUED_PER_READER - len(queued)):
+                queued[pool.submit(_read, path)] = i
+            if not queued:
+                return
+            done, _ = wait(queued, return_when=FIRST_COMPLETED)
+            for future in done:
+                i = queued.pop(future)
+                if progress:
+                    progress(paths[i].relative_to(root).as_posix())
+                yield i, future.result()
+
+
+def _readers(count: int) -> int:
+    if count < PARALLEL_MIN_FILES:
+        return 1
+    return max(1, min(READERS_MAX, (os.cpu_count() or 2) // 2, count // FILES_PER_READER))
 
 
 def load_records(root: Path) -> list[Record]:

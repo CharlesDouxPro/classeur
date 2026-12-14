@@ -15,6 +15,7 @@ from __future__ import annotations
 import codecs
 import functools
 import re
+import threading
 import zipfile
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
@@ -45,6 +46,11 @@ GENERATED_NAME = re.compile(
     r"|Leonardo_|grok[-_]image|Midjourney[ _])",
     re.I,
 )
+
+
+# pdfium refuse deux appels en même temps, même sur deux documents : dans un même processus,
+# tout ce qui l'ouvre (lecture, aperçu) passe par ce verrou. Les processus de lecture ont chacun le leur.
+PDFIUM_LOCK = threading.Lock()
 
 
 @dataclass
@@ -83,39 +89,40 @@ def extract(path: Path, kind: Kind) -> Extraction:
 def _pdf(path: Path) -> Extraction:
     import pypdfium2 as pdfium
 
-    pdf = pdfium.PdfDocument(str(path))
-    try:
-        raw = pdf.get_metadata_dict()
-        meta = {
-            "title": raw.get("Title") or None,
-            "author": raw.get("Author") or None,
-            "date": _pdf_date(raw.get("CreationDate")),
-        }
-        total = len(pdf)
-        pages = range(min(total, MAX_PAGES))
-        texts = []
-        for i in pages:
-            textpage = pdf[i].get_textpage()
-            texts.append(textpage.get_text_bounded())
-            textpage.close()
-        text = "\n".join(texts)
-        method = "native"
-        if len(text.strip()) < MIN_CHARS_PER_PAGE * len(pages) and ocr.available():
-            text = "\n".join(
-                ocr.ocr_image(pdf[i].render(scale=OCR_DPI / 72).to_pil())
-                for i in pages[:OCR_PAGES]
-            )
-            method = "ocr"
-        return Extraction(
-            kind=Kind.PDF.value,
-            text=text,
-            method=method,
-            pages_total=total,
-            pages_read=len(pages) if method == "native" else min(len(pages), OCR_PAGES),
-            meta=meta,
-        )
-    finally:
-        pdf.close()
+    with PDFIUM_LOCK:  # l'OCR se fait après, verrou rendu : il ne bloque pas un aperçu
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            raw = pdf.get_metadata_dict()
+            meta = {
+                "title": raw.get("Title") or None,
+                "author": raw.get("Author") or None,
+                "date": _pdf_date(raw.get("CreationDate")),
+            }
+            total = len(pdf)
+            pages = range(min(total, MAX_PAGES))
+            texts = []
+            for i in pages:
+                textpage = pdf[i].get_textpage()
+                texts.append(textpage.get_text_bounded())
+                textpage.close()
+            text = "\n".join(texts)
+            scans = []
+            if len(text.strip()) < MIN_CHARS_PER_PAGE * len(pages) and ocr.available():
+                scans = [pdf[i].render(scale=OCR_DPI / 72).to_pil() for i in pages[:OCR_PAGES]]
+        finally:
+            pdf.close()
+    method = "native"
+    if scans:
+        text = "\n".join(ocr.ocr_image(scan) for scan in scans)
+        method = "ocr"
+    return Extraction(
+        kind=Kind.PDF.value,
+        text=text,
+        method=method,
+        pages_total=total,
+        pages_read=len(pages) if method == "native" else min(len(pages), OCR_PAGES),
+        meta=meta,
+    )
 
 
 def _docx(path: Path) -> Extraction:

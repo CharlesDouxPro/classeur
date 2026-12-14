@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import json
 import os
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
 
 from classeur import ocr, organize, pipeline
+from classeur import scan as scan_mod
 from classeur.scan import scan
 
 REFERENCES = Path(__file__).parent / "fixtures" / "parity"
@@ -47,14 +50,65 @@ def _check(name: str, plan: dict[str, object]) -> None:
     assert set(plan["placements"]) == set(expected["placements"])
 
 
-def test_the_demo_plan_is_unchanged_without_ocr(sandbox: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("parallel", [False, True], ids=["un-processus", "en-parallele"])
+def test_the_demo_plan_is_unchanged_without_ocr(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch, parallel: bool
+) -> None:
     monkeypatch.setenv("CLASSEUR_OCR", "none")  # le même résultat sur les trois systèmes
+    _reading_mode(monkeypatch, parallel)
     _check("bac-sans-ocr", _plan_of(sandbox))
 
 
 @pytest.mark.skipif(not ocr.available() or ocr.engine_name() != "vision", reason="OCR Apple Vision seulement")
-def test_the_demo_plan_is_unchanged_with_vision(sandbox: Path) -> None:
+@pytest.mark.parametrize("parallel", [False, True], ids=["un-processus", "en-parallele"])
+def test_the_demo_plan_is_unchanged_with_vision(sandbox: Path, monkeypatch: pytest.MonkeyPatch, parallel: bool) -> None:
+    _reading_mode(monkeypatch, parallel)
     _check("bac-vision", _plan_of(sandbox))
+
+
+def test_parallel_reading_reports_each_file_once_and_keeps_the_order(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CLASSEUR_OCR", "none")
+    _reading_mode(monkeypatch, parallel=True)
+    read: list[str] = []
+
+    records, _ = scan_mod.scan(sandbox, progress=read.append)
+    again, _ = scan_mod.scan(sandbox, progress=read.append)
+
+    walked = [p.relative_to(sandbox).as_posix() for p in scan_mod.walk(sandbox)[0]]
+    assert [r.path for r in records] == walked == [r.path for r in again]
+    assert sorted(read) == sorted(walked)  # une fois chacun, et rien à relire la seconde fois
+
+
+def test_stopping_a_parallel_reading_does_not_wait_for_the_whole_queue(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Quitter l'appli en pleine analyse : Python finit ce qui est confié aux lecteurs, pas plus."""
+    monkeypatch.setenv("CLASSEUR_OCR", "none")
+    _reading_mode(monkeypatch, parallel=True)
+    submitted: list[Path] = []
+
+    class Counting(ProcessPoolExecutor):
+        def submit(self, fn: Any, /, *args: Any, **kwargs: Any) -> Any:
+            submitted.append(args[0])
+            return super().submit(fn, *args, **kwargs)
+
+    monkeypatch.setattr(scan_mod, "ProcessPoolExecutor", Counting)
+    files = scan_mod.walk(sandbox)[0] * 20
+
+    reading = scan_mod._read_all(files, sandbox, None)
+    next(reading)
+    reading.close()
+
+    assert len(submitted) <= scan_mod._readers(len(files)) * scan_mod.QUEUED_PER_READER < len(files)
+
+
+def _reading_mode(monkeypatch: pytest.MonkeyPatch, parallel: bool) -> None:
+    """Force la lecture dans un seul processus, ou dans plusieurs même pour un petit bac."""
+    monkeypatch.setattr(scan_mod, "PARALLEL_MIN_FILES", 1 if parallel else 10**9)
+    monkeypatch.setattr(scan_mod, "FILES_PER_READER", 1)
+    assert (scan_mod._readers(31) > 1) is parallel
 
 
 @pytest.mark.parametrize("seed", range(6))
