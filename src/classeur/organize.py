@@ -33,10 +33,15 @@ from dataclasses import dataclass, replace
 from functools import cache
 from pathlib import Path
 
+import classeur_core
 import numpy as np
+from scipy import sparse
 
 from classeur.filetypes import CANONICAL_EXTENSION, Kind
 from classeur.scan import Record
+
+# Un vecteur par document : creux (TF-IDF) ou dense (modèle d'embedding)
+Vectors = np.ndarray | sparse.sparray | sparse.spmatrix
 
 # Distances cosinus sous lesquelles deux documents (fin) ou deux groupes (parent) vont
 # ensemble. Elles dépendent du modèle d'embedding ; « st » est calibré pour
@@ -122,7 +127,7 @@ class Group:
 
 def organize(
     records: list[Record],
-    vectors: np.ndarray,
+    vectors: Vectors,
     thresholds: tuple[float, float] = THRESHOLDS["tfidf"],
     namer: GroupNamer | None = None,
 ) -> list[Placement]:
@@ -311,12 +316,12 @@ def _without_visuals(
     return groups, rejected
 
 
-def _assign_parents(groups: list[Group], records: list[Record], vectors: np.ndarray, threshold: float) -> None:
+def _assign_parents(groups: list[Group], records: list[Record], vectors: Vectors, threshold: float) -> None:
     """Un parent commun pour des groupes proches qui ont tous le même type dominant."""
     free = [g for g in groups if g.parent is None and g.name is None]
     if len(free) < 2:
         return
-    centroids = np.stack([vectors[g.members].mean(axis=0) for g in free])
+    centroids = _centroids(vectors, [g.members for g in free])
     labels = cluster(centroids, threshold)
     for label in set(labels):
         children = [free[k] for k in range(len(free)) if labels[k] == label]
@@ -362,15 +367,36 @@ def _has_content(members: list[Record]) -> bool:
 # --------------------------------------------------------------------------
 
 
-def cluster(vectors: np.ndarray, threshold: float) -> np.ndarray:
-    if len(vectors) < 2:
-        return np.zeros(len(vectors), dtype=int)
-    from sklearn.cluster import AgglomerativeClustering
+def cluster(vectors: Vectors, threshold: float) -> np.ndarray:
+    """Le groupe de chaque document : regroupement hiérarchique moyen, coupé aux fusions de distance
+    cosinus inférieure à *threshold*.
 
-    model = AgglomerativeClustering(
-        n_clusters=None, metric="cosine", linkage="average", distance_threshold=threshold
-    )
-    return model.fit_predict(vectors)
+    Mêmes groupes que `AgglomerativeClustering(metric="cosine", linkage="average",
+    distance_threshold=threshold)` de scikit-learn, faits par le cœur natif (`core/src/cluster.rs`) :
+    10 000 documents en quelques secondes et 400 Mo, sans matrice dense documents × vocabulaire.
+    Un document sans aucun mot retenu (vecteur nul) reste seul.
+    """
+    if vectors.shape[0] < 2:
+        return np.zeros(vectors.shape[0], dtype=int)
+    if sparse.issparse(vectors):
+        rows = sparse.csr_matrix(vectors, dtype=np.float64, copy=True)
+        rows.sum_duplicates()  # colonnes triées et uniques, sur la copie
+        labels = classeur_core.cluster_sparse(
+            rows.data, rows.indices.astype(np.int64), rows.indptr.astype(np.int64), threshold
+        )
+    else:
+        labels = classeur_core.cluster_dense(np.ascontiguousarray(vectors, dtype=np.float64), threshold)
+    return np.asarray(labels, dtype=int)
+
+
+def _centroids(vectors: Vectors, groups: list[list[int]]) -> Vectors:
+    """Le vecteur moyen de chaque groupe, creux si les vecteurs le sont (même somme, ligne à ligne,
+    que la moyenne dense de numpy)."""
+    if not sparse.issparse(vectors):
+        return np.stack([vectors[members].mean(axis=0) for members in groups])
+    rows = sparse.csr_matrix(vectors)
+    means = [sparse.csr_matrix(rows[members].sum(axis=0) / len(members)) for members in groups]
+    return sparse.vstack(means, format="csr")
 
 
 # --------------------------------------------------------------------------

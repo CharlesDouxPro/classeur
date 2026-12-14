@@ -2,10 +2,12 @@
 
 use std::path::PathBuf;
 
+use pyo3::buffer::PyBuffer;
 use pyo3::exceptions::{PyOSError, PyValueError};
 use pyo3::prelude::*;
 use pyo3::types::PyTuple;
 
+use crate::cluster::{self, Invalid, Vectors};
 use crate::hash::{self, Failure, Hashed, Stamp};
 use crate::{rules, walk};
 
@@ -75,6 +77,59 @@ fn py_stat_and_hash(
     Ok(hashed.into_iter().map(to_py).collect())
 }
 
+/// Le groupe de chaque document, de vecteurs creux au format CSR de scipy (`data`, `indices`,
+/// `indptr` ; colonnes triées, sans doublon) : liaison « average », distance cosinus, fusions de
+/// distance strictement inférieure à *threshold*. Groupes numérotés dans l'ordre d'apparition.
+#[pyfunction]
+#[pyo3(name = "cluster_sparse")]
+fn py_cluster_sparse(
+    py: Python<'_>,
+    data: PyBuffer<f64>,
+    indices: PyBuffer<i64>,
+    indptr: PyBuffer<i64>,
+    threshold: f64,
+) -> PyResult<Vec<usize>> {
+    let vectors = Vectors::Sparse {
+        indptr: positions(indptr.to_vec(py)?)?,
+        indices: positions(indices.to_vec(py)?)?,
+        data: data.to_vec(py)?,
+    };
+    py.detach(|| cluster::cluster(&vectors, threshold))
+        .map_err(invalid)
+}
+
+/// Comme `cluster_sparse`, de vecteurs denses (un tableau à deux dimensions de float64).
+#[pyfunction]
+#[pyo3(name = "cluster_dense")]
+fn py_cluster_dense(
+    py: Python<'_>,
+    vectors: PyBuffer<f64>,
+    threshold: f64,
+) -> PyResult<Vec<usize>> {
+    let &[_, dim] = vectors.shape() else {
+        return Err(PyValueError::new_err(
+            "cluster_dense : un tableau à deux dimensions",
+        ));
+    };
+    let vectors = Vectors::Dense {
+        dim,
+        data: vectors.to_vec(py)?,
+    };
+    py.detach(|| cluster::cluster(&vectors, threshold))
+        .map_err(invalid)
+}
+
+fn positions(values: Vec<i64>) -> PyResult<Vec<usize>> {
+    values
+        .into_iter()
+        .map(|v| usize::try_from(v).map_err(|_| PyValueError::new_err("indice négatif")))
+        .collect()
+}
+
+fn invalid(Invalid(message): Invalid) -> PyErr {
+    PyValueError::new_err(message)
+}
+
 fn from_py((size, mtime_ns, ctime_ns, inode, dev, sha256): PyHashed) -> Hashed {
     Hashed {
         stamp: stamp_from_py((size, mtime_ns, ctime_ns, inode, dev)),
@@ -127,6 +182,8 @@ fn classeur_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(py_is_atomic_dir, m)?)?;
     m.add_function(wrap_pyfunction!(py_looks_secret, m)?)?;
     m.add_function(wrap_pyfunction!(py_stat_and_hash, m)?)?;
+    m.add_function(wrap_pyfunction!(py_cluster_sparse, m)?)?;
+    m.add_function(wrap_pyfunction!(py_cluster_dense, m)?)?;
     let tuples: [(&str, &[&str]); 6] = [
         ("CODE_EXTENSIONS", rules::CODE_EXTENSIONS),
         ("ATOMIC_DIR_SUFFIXES", rules::ATOMIC_DIR_SUFFIXES),

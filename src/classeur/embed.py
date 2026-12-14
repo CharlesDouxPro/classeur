@@ -10,6 +10,7 @@ from __future__ import annotations
 from typing import Protocol
 
 import numpy as np
+from scipy import sparse
 
 from classeur.scan import Record
 
@@ -23,7 +24,7 @@ MONTH_NAMES = [
 class Embedder(Protocol):
     name: str
 
-    def embed(self, texts: list[str]) -> np.ndarray: ...
+    def embed(self, texts: list[str]) -> np.ndarray | sparse.csr_matrix: ...
 
 
 def document_text(record: Record, max_chars: int = 1500) -> str:
@@ -47,7 +48,8 @@ def document_text(record: Record, max_chars: int = 1500) -> str:
 class TfidfEmbedder:
     name = "tfidf"
 
-    def embed(self, texts: list[str]) -> np.ndarray:
+    def embed(self, texts: list[str]) -> sparse.csr_matrix:
+        """Creux : une matrice dense documents × vocabulaire pèserait des Go à 10 000 documents."""
         from sklearn.feature_extraction.text import TfidfVectorizer
         from sklearn.preprocessing import normalize
 
@@ -58,7 +60,7 @@ class TfidfEmbedder:
             max_df=0.5 if len(texts) >= 10 else 1.0,  # mots présents partout : bruit
             token_pattern=r"(?u)\b[^\W\d_]{3,}\b",
         )
-        return normalize(vectorizer.fit_transform(texts)).toarray()
+        return normalize(vectorizer.fit_transform(texts))
 
 
 class SentenceTransformerEmbedder:

@@ -9,15 +9,19 @@ from __future__ import annotations
 
 import json
 import os
+import random
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 import pytest
+from scipy import sparse
+from sklearn.cluster import AgglomerativeClustering
 
 from classeur import ocr, organize, pipeline
 from classeur import scan as scan_mod
+from classeur.embed import TfidfEmbedder
 from classeur.scan import scan
 
 REFERENCES = Path(__file__).parent / "fixtures" / "parity"
@@ -114,18 +118,75 @@ def _reading_mode(monkeypatch: pytest.MonkeyPatch, parallel: bool) -> None:
 @pytest.mark.parametrize("seed", range(6))
 def test_grouping_matches_the_reference_algorithm(seed: int) -> None:
     """`organize.cluster` rend les mêmes groupes que le regroupement moyen de scikit-learn."""
-    from sklearn.cluster import AgglomerativeClustering
-
     vectors = _documents(np.random.default_rng(seed))
     threshold = organize.THRESHOLDS["tfidf"][0]
 
-    expected = AgglomerativeClustering(
-        n_clusters=None, metric="cosine", linkage="average", distance_threshold=threshold
-    ).fit_predict(vectors)
-    labels = organize.cluster(vectors, threshold)
+    expected = _reference(vectors, threshold)
 
-    assert _partition(labels) == _partition(expected)
-    assert 3 < len(set(expected)) < len(vectors) // 2  # le jeu de test forme bien des groupes
+    assert _partition(organize.cluster(vectors, threshold)) == expected
+    assert _partition(organize.cluster(sparse.csr_matrix(vectors), threshold)) == expected
+    assert 3 < len(expected) < len(vectors) // 2  # le jeu de test forme bien des groupes
+
+
+@pytest.mark.parametrize("seed", range(8))
+def test_grouping_of_real_tfidf_vectors_matches_at_every_threshold(seed: int) -> None:
+    """Sur un vrai TF-IDF de textes tirés au hasard, avec des documents en double (distances nulles,
+    donc à égalité), en creux comme en dense, aux seuils des deux embedders."""
+    vectors = TfidfEmbedder().embed(_texts(random.Random(seed), 250))
+    dense = vectors.toarray()
+    dense = dense[np.any(dense, axis=1)]  # scikit-learn refuse les vecteurs nuls
+    for threshold in (*organize.THRESHOLDS["tfidf"], *organize.THRESHOLDS["st"], 0.3):
+        expected = _reference(dense, threshold)
+        assert _partition(organize.cluster(sparse.csr_matrix(dense), threshold)) == expected, threshold
+        assert _partition(organize.cluster(dense, threshold)) == expected, threshold
+
+
+def test_tfidf_vectors_stay_sparse() -> None:
+    vectors = TfidfEmbedder().embed(_texts(random.Random(0), 50))
+
+    assert sparse.issparse(vectors)  # jamais documents × vocabulaire en dense : des Go à 10 000
+
+
+def test_a_document_without_any_kept_word_stays_alone() -> None:
+    """scikit-learn refusait tout le regroupement dès qu'un vecteur était nul."""
+    vectors = sparse.csr_matrix(np.array([[1.0, 0.0], [0.0, 0.0], [0.9, 0.1], [0.0, 0.0]]))
+
+    assert _partition(organize.cluster(vectors, 0.85)) == {frozenset({0, 2}), frozenset({1}), frozenset({3})}
+
+
+def test_grouping_leaves_the_vectors_untouched() -> None:
+    vectors = sparse.csr_matrix((np.array([1.0, 2.0, 1.0]), np.array([2, 1, 0]), np.array([0, 2, 3])), shape=(2, 3))
+    before = (vectors.data.copy(), vectors.indices.copy())  # colonnes non triées, comme venues d'ailleurs
+
+    organize.cluster(vectors, 0.5)
+
+    assert np.array_equal(vectors.data, before[0]) and np.array_equal(vectors.indices, before[1])
+
+
+def test_fewer_than_two_documents_make_one_group_each() -> None:
+    assert list(organize.cluster(np.zeros((0, 3)), 0.5)) == []
+    assert list(organize.cluster(np.ones((1, 3)), 0.5)) == [0]
+
+
+def _reference(vectors: np.ndarray, threshold: float) -> set[frozenset[int]]:
+    model = AgglomerativeClustering(n_clusters=None, metric="cosine", linkage="average", distance_threshold=threshold)
+    return _partition(model.fit_predict(vectors))
+
+
+WORDS = [f"mot{chr(97 + i % 26)}{chr(97 + i // 26 % 26)}" for i in range(400)]
+
+
+def _texts(rng: random.Random, count: int) -> list[str]:
+    """Des textes à thèmes (vocabulaire de Zipf), dont 15 % de doubles."""
+    texts: list[str] = []
+    for _ in range(count):
+        if texts and rng.random() < 0.15:
+            texts.append(rng.choice(texts))
+            continue
+        theme = rng.randrange(8)
+        size = rng.randint(3, 40)
+        texts.append(" ".join(WORDS[min(int(rng.paretovariate(1.2)) * 8 + theme, len(WORDS) - 1)] for _ in range(size)))
+    return texts
 
 
 def _documents(rng: np.random.Generator, count: int = 300, dims: int = 400) -> np.ndarray:

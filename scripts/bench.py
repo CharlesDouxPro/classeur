@@ -11,11 +11,13 @@ from __future__ import annotations
 
 import argparse
 import json
+import multiprocessing
 import shutil
+import sys
 import tempfile
 import time
-import tracemalloc
 from collections.abc import Callable
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -87,14 +89,41 @@ def _tree(base: Path, count: int, results: dict[str, Any]) -> None:
 
 
 def _grouping(records: list[scan_mod.Record], count: int, results: dict[str, Any]) -> None:
-    """Embeddings TF-IDF et regroupement de *count* documents (textes du corpus, rendus distincts)."""
+    """Embeddings TF-IDF et regroupement de *count* documents : les textes du corpus, répétés (« pièce12 »
+    ne fait pas un mot), donc beaucoup de distances à égalité.
+
+    Dans un processus à part, pour mesurer la mémoire réelle ajoutée par le regroupement : celle du
+    cœur natif échappe à tracemalloc.
+    """
     texts = [f"{embed.document_text(records[i % len(records)])} pièce{i}" for i in range(count)]
-    model = embed.get_embedder("tfidf")
-    tracemalloc.start()
-    vectors = _timed(results, f"regroupement : embeddings ({count} documents)", lambda: model.embed(texts))
-    _timed(results, "regroupement : groupes", lambda: organize.cluster(vectors, organize.THRESHOLDS["tfidf"][0]))
-    results["regroupement : pic de mémoire (Mo)"] = round(tracemalloc.get_traced_memory()[1] / 1e6)
-    tracemalloc.stop()
+    with ProcessPoolExecutor(1, mp_context=multiprocessing.get_context("spawn")) as pool:
+        embed_s, group_s, extra_mb = pool.submit(_group, texts).result()
+    results[f"regroupement : embeddings ({count} documents)"] = embed_s
+    results["regroupement : groupes"] = group_s
+    results["regroupement : mémoire ajoutée (Mo)"] = extra_mb
+
+
+def _group(texts: list[str]) -> tuple[float, float, int | None]:
+    """(secondes d'embeddings, secondes de regroupement, Mo de mémoire réelle ajoutés au pic)."""
+    start = time.perf_counter()
+    vectors = embed.get_embedder("tfidf").embed(texts)
+    embedded = time.perf_counter()
+    before = _peak_rss()
+    organize.cluster(vectors, organize.THRESHOLDS["tfidf"][0])
+    grouped = time.perf_counter()
+    after = _peak_rss()
+    extra = None if before is None or after is None else round((after - before) / 1e6)
+    return round(embedded - start, 3), round(grouped - embedded, 3), extra
+
+
+def _peak_rss() -> int | None:
+    """Le pic de mémoire réelle du processus, en octets (rien sous Windows)."""
+    try:
+        import resource
+    except ImportError:
+        return None
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak if sys.platform == "darwin" else peak * 1024  # Linux : en Ko
 
 
 def _settle() -> None:

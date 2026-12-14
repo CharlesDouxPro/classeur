@@ -9,6 +9,7 @@
 //!
 //! Le module Python `classeur_core` n'est compilé qu'avec la fonctionnalité `python`.
 
+pub mod cluster;
 pub mod hash;
 pub mod rules;
 mod tree;
