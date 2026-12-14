@@ -339,7 +339,7 @@ def _merge(draft: Draft, source: str, cible: str) -> Draft:
 
 
 def _nest(draft: Draft, folder: str, into: str) -> Draft:
-    folder, into = _existing_folder(draft, folder), _canonical(draft, _clean_folder(into))
+    folder, into = _existing_folder(draft, folder), _canonical(draft, _clean_folder(into, draft))
     if _is_under(into, folder):
         raise DraftError(f"Impossible de ranger « {folder} » dans lui-même.")
     name = folder.rsplit("/", 1)[-1]

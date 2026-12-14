@@ -7,7 +7,8 @@ dossier temporaire, jamais dans les fichiers de l'utilisateur ni dans son dossie
   Office, OCR des images), cœur natif (parcours, empreintes, regroupement), plan proposé ;
 - quelques fichiers sont lus dans des processus à part, comme dans une grosse analyse : dans
   l'appli empaquetée, cela demande multiprocessing.freeze_support ;
-- le dossier est suivi (watchfiles) jusqu'à être « à jour ».
+- le dossier est suivi par la vraie surveillance (watchfiles, module natif) : un fichier
+  ajouté doit y apparaître.
 
 Le rapport (JSON) dit ce qui a marché, ou ce qui a cassé ; le code de sortie vaut 0 si tout va bien.
 """
@@ -19,6 +20,7 @@ import logging
 import shutil
 import tempfile
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +35,7 @@ EXTRA_NOTES = scan.PARALLEL_MIN_FILES
 WORKERS = 2  # lecteurs lancés quoi qu'il arrive, même sur une machine à 2 cœurs
 WATCH_TIMEOUT_SECONDS = 30
 WATCH_POLL_SECONDS = 0.2
+ARRIVING = "Notes en vrac/arrivée pendant la vérification.txt"
 NOTE_THEMES = (
     "Rappeler le plombier pour le devis de la salle de bains, fuite sous l'évier",
     "Courses de la semaine : lait, farine, oeufs, pommes, café",
@@ -55,13 +58,23 @@ def run(report: Path) -> int:
     finally:
         shutil.rmtree(work, ignore_errors=True)
     result["seconds"] = round(time.monotonic() - started, 2)
-    report.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        report.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    except OSError:
+        logger.exception("Rapport %s impossible à écrire", report)
+        return 1
     return 0 if result["ok"] else 1
 
 
 def _check(work: Path) -> dict[str, Any]:
     service = Service(
-        work / "appli", vendor=licence.Vendor(), checkout_url="", background=False, real_folders=False, models=False
+        work / "appli",
+        vendor=licence.Vendor(),
+        checkout_url="",
+        background=False,
+        real_folders=False,
+        models=False,
+        watch=True,  # la vraie surveillance, comme dans l'appli : c'est elle qu'on vérifie
     )
     try:
         root = Path(service.create_demo()["folder"])
@@ -80,7 +93,7 @@ def _check(work: Path) -> dict[str, Any]:
             "moves": plan["moves"],
             "folders": plan["folders"],
             "read_in_workers": read,
-            "workspace": _wait_until_watched(service),
+            "workspace": _wait_until_watched(service, root),
         }
     finally:
         service.close()
@@ -94,13 +107,24 @@ def _add_notes(root: Path) -> None:
         (notes / f"note {i:03d}.txt").write_text(f"Note {i} : {theme}.\n", encoding="utf-8")
 
 
-def _wait_until_watched(service: Service) -> str:
+def _wait_until_watched(service: Service, root: Path) -> str:
+    """« ready » une fois le dossier à jour et un fichier ajouté vu par la surveillance."""
+    _wait_for(service, lambda workspace: workspace.get("state") == "ready", "première vérification")
+    (root / ARRIVING).write_text("Ajoutée pour vérifier la surveillance.\n", encoding="utf-8")
+    _wait_for(
+        service,
+        lambda workspace: any(change["path"] == ARRIVING for change in workspace.get("changes", [])),
+        "fichier ajouté jamais vu",
+    )
+    return "ready"
+
+
+def _wait_for(service: Service, done: Callable[[dict[str, Any]], bool], what: str) -> None:
     deadline = time.monotonic() + WATCH_TIMEOUT_SECONDS
     while True:
         workspace = service.status()["workspace"] or {}
-        state = workspace.get("state", "absent")
-        if state == "ready":
-            return state
-        if state == "error" or time.monotonic() > deadline:
-            raise RuntimeError(f"surveillance du dossier : {workspace.get('error') or state}")
+        if done(workspace):
+            return
+        if workspace.get("state") == "error" or time.monotonic() > deadline:
+            raise RuntimeError(f"surveillance du dossier ({what}) : {workspace.get('error') or workspace.get('state')}")
         time.sleep(WATCH_POLL_SECONDS)

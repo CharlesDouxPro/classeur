@@ -29,6 +29,10 @@ pub enum Vectors {
     },
 }
 
+/// Au-delà, la matrice des distances (n²/2 nombres de 8 octets) dépasserait 10 Go : refusé
+/// avec un message plutôt que d'épuiser la mémoire.
+pub const MAX_DOCUMENTS: usize = 50_000;
+
 /// Une incohérence dans des vecteurs reçus de l'extérieur.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Invalid(pub &'static str);
@@ -49,6 +53,9 @@ impl Vectors {
                 if (*dim == 0 && !data.is_empty()) || (*dim > 0 && data.len() % dim != 0) {
                     return Err(Invalid("vecteurs denses : taille incohérente"));
                 }
+                if !data.iter().all(|v| v.is_finite()) {
+                    return Err(Invalid("vecteurs : valeur infinie ou NaN"));
+                }
             }
             Vectors::Sparse {
                 indptr,
@@ -68,7 +75,15 @@ impl Vectors {
                 if !increasing {
                     return Err(Invalid("vecteurs creux : colonnes non triées ou en double"));
                 }
+                if !data.iter().all(|v| v.is_finite()) {
+                    return Err(Invalid("vecteurs : valeur infinie ou NaN"));
+                }
             }
+        }
+        if self.rows() > MAX_DOCUMENTS {
+            return Err(Invalid(
+                "plus de 50 000 documents à regrouper d'un coup : la mémoire n'y suffirait pas",
+            ));
         }
         Ok(())
     }
@@ -170,10 +185,11 @@ fn norms(vectors: &Vectors) -> Vec<f64> {
 
 fn cosine_distance(dot: f64, norm_x: f64, norm_y: f64) -> f64 {
     let norms = norm_x * norm_y;
-    if norms == 0.0 {
-        return 1.0; // un vecteur nul ne ressemble à rien
+    let similarity = dot / norms;
+    if norms == 0.0 || !similarity.is_finite() {
+        return 1.0; // un vecteur nul ne ressemble à rien ; un dépassement non plus (NaN casserait la chaîne)
     }
-    1.0 - (dot / norms).clamp(-1.0, 1.0)
+    1.0 - similarity.clamp(-1.0, 1.0)
 }
 
 /// Pour chaque colonne, les lignes qui l'ont, croissantes, avec leur valeur.
@@ -404,5 +420,26 @@ mod tests {
             data: vec![1.0; 4],
         };
         assert!(cluster(&ragged, 0.5).is_err());
+    }
+
+    #[test]
+    fn nan_and_infinite_values_are_refused_instead_of_panicking() {
+        let nan = dense(&[&[f64::NAN, 1.0], &[1.0, 0.0]]);
+        assert!(cluster(&nan, 0.5).is_err());
+        let infinite = Vectors::Sparse {
+            indptr: vec![0, 1, 2],
+            indices: vec![0, 1],
+            data: vec![f64::INFINITY, 1.0],
+        };
+        assert!(cluster(&infinite, 0.5).is_err());
+    }
+
+    #[test]
+    fn too_many_documents_are_refused_before_allocating() {
+        let many = Vectors::Dense {
+            dim: 1,
+            data: vec![1.0; MAX_DOCUMENTS + 1],
+        };
+        assert!(cluster(&many, 0.5).is_err());
     }
 }

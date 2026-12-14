@@ -204,7 +204,8 @@ $("undo").addEventListener("click", () => {
   clearMessage();
   act($("undo"), async () => {
     const report = await api("/api/undo", { folder: folder() });
-    showMessage(`${report.restored} fichiers remis à leur place.`);
+    const left = report.message ? ` ${report.message}` : "";
+    showMessage(`${report.restored} fichiers remis à leur place.${left}`, report.left.length ? "error" : undefined);
     await refresh();
   });
 });

@@ -18,16 +18,18 @@ type PyHashed = (u64, i64, i64, i64, i64, String);
 /// (taille, mtime_ns, ctime_ns, inode, appareil) : l'état d'un fichier, comme l'index le garde.
 type PyStamp = (u64, i64, i64, i64, i64);
 
+/// (fichiers à analyser, éléments laissés en place, état de chaque fichier ou None).
+type PyWalked = (Vec<PathBuf>, Vec<PathBuf>, Vec<Option<PyStamp>>);
+
 /// (fichiers à analyser, éléments laissés en place, état de chaque fichier pris avant de le flairer,
 /// ou None), dans l'ordre de l'ancien parcours Python. *known* : l'état des fichiers analysés au dernier passage, qui ne sont pas rouverts s'ils n'ont
 /// pas changé (voir `walk::Known`).
 #[pyfunction]
 #[pyo3(name = "walk", signature = (root, known = None))]
-fn py_walk(
-    py: Python<'_>,
-    root: PathBuf,
-    known: Option<Vec<PyStamp>>,
-) -> (Vec<PathBuf>, Vec<PathBuf>, Vec<Option<PyStamp>>) {
+fn py_walk(py: Python<'_>, root: PathBuf, known: Option<Vec<PyStamp>>) -> PyResult<PyWalked> {
+    // Un dossier absent ou illisible (disque débranché) n'est pas un dossier vide : sinon, tous
+    // ses fichiers passeraient pour supprimés. Les sous-dossiers illisibles restent ignorés.
+    std::fs::read_dir(&root)?;
     let known: walk::Known = known
         .unwrap_or_default()
         .into_iter()
@@ -39,7 +41,7 @@ fn py_walk(
         .into_iter()
         .map(|s| s.map(stamp_to_py))
         .collect();
-    (walked.files, walked.ignored, stamps)
+    Ok((walked.files, walked.ignored, stamps))
 }
 
 /// Vrai pour un dossier à garder entier : paquet macOS, bibliothèque, projet de code.

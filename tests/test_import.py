@@ -72,7 +72,7 @@ def test_arrivals_enter_by_rename_and_undo_puts_them_back(workspace: Path, inbox
     assert entries[0]["op"] == "begin" and entries[0]["kind"] == "import" and entries[-1] == {"op": "done"}
     assert plan_mod.unfinished(workspace) is None
 
-    restored, _ = plan_mod.undo(workspace)
+    restored = plan_mod.undo(workspace).restored
 
     assert restored == 2
     assert snapshot(workspace) == before_workspace
@@ -125,6 +125,10 @@ def test_a_folder_inside_the_workspace_or_on_another_disk_cannot_enter(
 # ------------------------------------------------------- arrêt en route
 
 
+class PowerCut(BaseException):
+    """L'ordinateur s'éteint : le processus meurt, rien ne s'exécute après (pas de retour arrière)."""
+
+
 @pytest.mark.parametrize("stop_at", ["déplacement", "journal"])
 @pytest.mark.parametrize("step", [1, 2])
 def test_a_rangement_stopped_halfway_is_spotted_and_undone(
@@ -145,18 +149,92 @@ def test_a_rangement_stopped_halfway_is_spotted_and_undone(
     def stopping(*args: object) -> None:
         calls.append(args)
         if len(calls) == stop:
-            raise OSError("ordinateur éteint")
+            raise PowerCut
         real(*args)
 
     monkeypatch.setattr(owner, name, stopping)
-    with pytest.raises(OSError):
+    with pytest.raises(PowerCut):
         plan_mod.apply(sandbox, the_plan)
     monkeypatch.setattr(owner, name, real)
 
     assert plan_mod.unfinished(sandbox) is not None
+    with pytest.raises(ValueError, match="arrêté en route"):  # rien d'autre avant de l'avoir défait
+        plan_mod.apply(sandbox, the_plan)
     plan_mod.undo(sandbox)
     assert snapshot(sandbox) == before
     assert not list(sandbox.rglob(".classeur-tmp-*"))
+
+
+@pytest.mark.parametrize("step", [1, 2])
+def test_an_error_halfway_is_undone_at_once(sandbox: Path, monkeypatch: pytest.MonkeyPatch, step: int) -> None:
+    """Disque plein, dossier en lecture seule… : l'erreur remonte, et tout est déjà remis comme avant."""
+    from classeur import pipeline
+    from classeur.scan import scan
+
+    records, _ = scan(sandbox, pipeline.fiche_runner()[0])
+    _, the_plan = pipeline.propose(sandbox, records)
+    before = snapshot(sandbox)
+    real, calls = os.rename, []
+    stop = 4 if step == 1 else len(the_plan.moves) + 4
+
+    def failing(*args: object) -> None:
+        calls.append(args)
+        if len(calls) == stop:
+            raise OSError("disque plein")
+        real(*args)
+
+    monkeypatch.setattr(os, "rename", failing)
+    with pytest.raises(OSError, match="disque plein"):
+        plan_mod.apply(sandbox, the_plan)
+    monkeypatch.setattr(os, "rename", real)
+
+    assert snapshot(sandbox) == before
+    assert plan_mod.unfinished(sandbox) is None
+    assert not list(sandbox.rglob(".classeur-tmp-*"))
+
+
+def test_destinations_differing_only_by_case_never_overwrite(sandbox: Path) -> None:
+    """Sur APFS ou NTFS, « Docs/f.txt » et « docs/F.txt » sont la même place."""
+    write_file(sandbox, "a.txt", "AAA")
+    write_file(sandbox, "b.txt", "BBB")
+    moves = [
+        plan_mod.Move("a.txt", "Docs/f.txt", sha256_of(sandbox / "a.txt"), "note"),
+        plan_mod.Move("b.txt", "docs/F.txt", sha256_of(sandbox / "b.txt"), "note"),
+    ]
+    the_plan = plan_mod.Plan(root=str(sandbox), created_at="2026-12-14", moves=moves)
+
+    report = plan_mod.apply(sandbox, the_plan)
+
+    assert report.moved == 1
+    assert any("destination en double" in reason for reason in report.skipped)
+    assert (sandbox / "b.txt").read_text(encoding="utf-8") == "BBB"
+
+
+def test_a_file_that_cannot_come_back_is_named_and_undo_can_be_retried(workspace: Path, inbox: Path) -> None:
+    """Un fichier du même nom est revenu dans la boîte d'arrivée : l'arrivant reste dans le classeur, nommé."""
+    plan_mod.import_files(workspace, _import_plan(workspace, inbox, MOVES))
+    write_file(inbox, "facture mars.txt", "nouvelle facture téléchargée depuis")  # la place est reprise
+
+    report = plan_mod.undo(workspace)
+
+    assert report.restored == 1
+    assert report.left == ("Factures/2025-03 Facture Électra.txt : sa place d'origine est prise",)
+    assert report.journal.exists()  # gardé : l'annulation se relance une fois la place libre
+    (inbox / "facture mars.txt").unlink()
+    again = plan_mod.undo(workspace)
+    assert (again.restored, again.left) == (1, ())
+    assert (inbox / "facture mars.txt").is_file()
+
+
+def test_a_journal_that_cannot_start_leaves_nothing_behind(sandbox: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    def full(self: object, entry: dict) -> None:
+        raise OSError("disque plein")
+
+    monkeypatch.setattr(plan_mod._Journal, "write", full)
+    with pytest.raises(OSError):
+        plan_mod._Journal(sandbox, "plan")
+    assert plan_mod.unfinished(sandbox) is None
+    assert not list((sandbox / ".classeur").glob("journal-*"))
 
 
 def test_old_journals_are_never_taken_for_unfinished(workspace: Path) -> None:
@@ -173,8 +251,7 @@ def test_a_last_line_cut_by_a_crash_is_ignored(workspace: Path, inbox: Path) -> 
     report.journal.write_text("\n".join(lines) + '\n{"op": "imp', encoding="utf-8")
 
     assert plan_mod.unfinished(workspace) == report.journal
-    restored, _ = plan_mod.undo(workspace)
-    assert restored == 2
+    assert plan_mod.undo(workspace).restored == 2
     assert (inbox / "facture mars.txt").is_file()
 
 
@@ -277,7 +354,7 @@ def test_arrivals_are_brought_in_then_undone(service, workspace: Path, inbox: Pa
     changes = service.status()["workspace"]["changes"]
     assert changes[0]["kind"] == "tidied" and changes[0]["count"] == 2
 
-    assert service.undo(str(workspace)) == {"restored": 2}
+    assert service.undo(str(workspace)) == {"restored": 2, "left": [], "message": ""}
     assert snapshot(workspace) == before_workspace
     assert snapshot(inbox) == before_inbox
 
@@ -303,3 +380,38 @@ def test_a_rangement_stopped_halfway_is_undone_at_the_next_launch(tmp_path: Path
     assert "remis comme avant" in relaunched.status()["notice"]
     assert plan_mod.unfinished(workspace) is None
     relaunched.close()
+
+
+def test_undo_in_the_app_says_which_files_stayed(service, workspace: Path, inbox: Path) -> None:
+    from classeur.app import licence
+
+    _arrivals_plan(service, workspace, inbox)
+    service.activate(licence.DEMO_KEY)
+    service.apply(str(workspace))
+    write_file(inbox, "facture mars.txt", "une autre facture, arrivée depuis")
+
+    report = service.undo(str(workspace))
+
+    assert report["restored"] == 1
+    assert "1 fichier(s) n'ont pas pu revenir" in report["message"]
+    assert "sa place d'origine est prise" in report["message"]
+
+
+def test_a_damaged_journal_at_launch_is_reported_and_the_folder_still_followed(tmp_path: Path, workspace: Path) -> None:
+    from classeur.app import licence, settings
+    from classeur.app.service import Service
+
+    journal = workspace / STATE_DIR / "journal-20261214-120000-000000.jsonl"
+    journal.parent.mkdir(exist_ok=True)
+    journal.write_text('{"op": "begin", "version": 2, "kind": "plan"}\n{"op": "move"}\n', encoding="utf-8")
+    settings.save(tmp_path / "appli", workspace=str(workspace))
+
+    app = Service(tmp_path / "appli", vendor=licence.Vendor(), checkout_url="", background=False)
+    try:
+        app.start_workspace()
+        status = app.status()
+    finally:
+        app.close()
+
+    assert "n'a pas pu tout remettre" in status["notice"]
+    assert status["workspace"]["state"] == "ready"

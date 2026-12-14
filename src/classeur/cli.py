@@ -153,11 +153,15 @@ def apply(
 def undo(root: Path = RootArg) -> None:
     """Annule le dernier rangement appliqué."""
     root = _root(root)
-    restored, journal = plan_mod.undo(root)
-    if journal is None:
+    report = plan_mod.undo(root)
+    if report.journal is None:
         console.print("Rien à annuler.")
-    else:
-        console.print(f"{restored} fichiers remis à leur place (journal {journal.name} annulé).")
+        return
+    console.print(f"{report.restored} fichiers remis à leur place.")
+    for reason in report.left:
+        console.print(f"  resté en place : {reason}")
+    if report.left:
+        console.print("Libère ces places, puis relance `classeur undo` : le journal est gardé.")
 
 
 @app.command()

@@ -51,7 +51,7 @@ def looks_secret(path: Path) -> bool:
         with open(path, "rb") as f:
             head = f.read(SECRET_SNIFF_BYTES)
     except OSError:
-        return False
+        return True  # illisible : dans le doute, laissé en place
     return SECRET_CONTENT.search(head) is not None
 
 

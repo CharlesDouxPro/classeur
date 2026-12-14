@@ -68,8 +68,7 @@ def test_apply_then_undo_restores_everything(sandbox: Path) -> None:
     assert after != before
     assert not (sandbox / "vieux trucs").exists()  # dossier vidé par le rangement
 
-    restored, _ = undo(sandbox)
-    assert restored == report.moved
+    assert undo(sandbox).restored == report.moved
     assert snapshot(sandbox) == before
     dirs_after = sorted(str(p.relative_to(sandbox)) for p in sandbox.rglob("*") if p.is_dir() and ".classeur" not in p.parts)
     assert dirs_after == dirs_before

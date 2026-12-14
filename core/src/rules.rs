@@ -114,9 +114,10 @@ pub fn has_secret_name(path: &Path) -> bool {
     SECRET_NAME.is_match(&name_of(path))
 }
 
-/// Vrai pour un fichier dont les premiers octets contiennent une clé ou un jeton.
+/// Vrai pour un fichier dont les premiers octets contiennent une clé ou un jeton, ou qu'on
+/// n'a pas pu lire pour s'en assurer : dans le doute, il reste en place sans être lu.
 pub fn has_secret_content(path: &Path) -> bool {
-    read_head(path, SECRET_SNIFF_BYTES).is_some_and(|head| SECRET_CONTENT.is_match(&head))
+    read_head(path, SECRET_SNIFF_BYTES).is_none_or(|head| SECRET_CONTENT.is_match(&head))
 }
 
 /// Le début d'un script, décodé en UTF-8 en sautant les octets invalides (`errors="ignore"`).
@@ -349,6 +350,15 @@ mod tests {
         assert_eq!((suffix("nom."), stem("nom.")), ("", "nom."));
         assert_eq!((suffix("sans"), stem("sans")), ("", "sans"));
         assert_eq!((suffix("..py"), stem("..py")), (".py", "."));
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_read_is_taken_for_a_secret() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(has_secret_content(&dir.path().join("disparu.txt")));
+        let plain = dir.path().join("note.txt");
+        std::fs::write(&plain, "rien de secret").unwrap();
+        assert!(!has_secret_content(&plain));
     }
 
     #[test]

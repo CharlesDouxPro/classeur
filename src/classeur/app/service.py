@@ -79,6 +79,11 @@ RECOVERY_FAILED = (
     "en place ({error}). Analyse ce dossier puis clique sur « Annuler le dernier rangement »."
 )
 UNDO_STOPPED = "L'annulation s'est arrêtée en route ({error}). Relance « Annuler le dernier rangement »."
+LEFT_BEHIND = (
+    "{count} fichier(s) n'ont pas pu revenir et restent où ils sont : {files}. "
+    "Libère leur place, puis relance « Annuler le dernier rangement »."
+)
+MAX_NAMED = 5  # fichiers nommés dans un message ; les autres sont comptés
 
 
 class ServiceError(Exception):
@@ -130,7 +135,9 @@ class Service:
         real_folders: bool | None = None,
         models: bool | None = None,
         agent: AgentDesk | None = None,
+        watch: bool | None = None,
     ) -> None:
+        """*watch* : surveiller le dossier suivi (watchfiles) ; par défaut comme *background*."""
         self.directory = directory
         self._demo = directory / DEMO_FOLDER
         if real_folders is None:
@@ -140,6 +147,7 @@ class Service:
         self.checkout_url = checkout_url if checkout_url is not None else os.environ.get(CHECKOUT_ENV, CHECKOUT_URL)
         self.models = pipeline.models_installed() if models is None else models
         self._background = background
+        self._watching = background if watch is None else watch
         self._pick_folder: Callable[[], str | None] | None = None
         self._lock = threading.Lock()
         self._job = Job()
@@ -159,6 +167,7 @@ class Service:
     def status(self) -> dict[str, Any]:
         with self._lock:
             job, root, editing = self._job, self._root, self._editing
+        live = self._live  # lu une fois : « Ne plus suivre » peut passer entre-temps sur un autre fil
         licence = licence_mod.current(self.directory)
         return {
             "job": asdict(job),
@@ -171,7 +180,7 @@ class Service:
             "can_browse": self._pick_folder is not None,
             "models": self.models,
             "real_folders": self.real_folders,
-            "workspace": self._live.status() if self._live else None,
+            "workspace": live.status() if live else None,
             "notice": self._notice,
         }
 
@@ -336,8 +345,8 @@ class Service:
         after = self._claim("Annulation en cours")
         try:
             with self._quieted(root):
-                restored, journal = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
-            if journal is None:
+                report = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
+            if report.journal is None:
                 raise ServiceError("Rien à annuler dans ce dossier.")
             after = Job()
         except (OSError, ValueError, UnsafePathError) as error:
@@ -346,7 +355,7 @@ class Service:
             raise ServiceError(after.error) from error
         finally:
             self._set_job(after)
-        return {"restored": restored}
+        return {"restored": report.restored, "left": list(report.left), "message": _left_behind(report.left)}
 
     # ------------------------------------------------ espace de travail
     # Le dossier rangé que classeur suit (app/live.py) : retenu dans les réglages, revérifié dès
@@ -379,10 +388,12 @@ class Service:
         except ServiceError:
             return  # une action est déjà en cours : le journal attend le prochain lancement
         try:
-            restored, _ = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
-            self._notice = RECOVERED.format(name=root.name, count=restored)
-            logger.warning("Rangement inachevé de %s défait (%d fichiers)", root, restored)
-        except (OSError, ValueError, UnsafePathError) as error:
+            report = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
+            self._notice = " ".join(
+                part for part in (RECOVERED.format(name=root.name, count=report.restored), _left_behind(report.left)) if part
+            )
+            logger.warning("Rangement inachevé de %s défait (%d fichiers)", root, report.restored)
+        except Exception as error:  # un journal abîmé ne doit pas empêcher de suivre le dossier
             logger.exception("Rangement inachevé de %s impossible à défaire", root)
             self._notice = RECOVERY_FAILED.format(name=root.name, error=error)
         finally:
@@ -406,9 +417,10 @@ class Service:
         return self.status()
 
     def workspace_tree(self) -> dict[str, Any]:
-        if self._live is None:
+        live = self._live
+        if live is None:
             raise ServiceError(NOT_FOLLOWING)
-        return self._live.tree()
+        return live.tree()
 
     def close(self) -> None:
         """À la fermeture de l'appli : arrête la surveillance."""
@@ -416,7 +428,7 @@ class Service:
             self._live.stop()
 
     def _watch(self, root: Path) -> None:
-        live = LiveWorkspace(root, watch=self._background)
+        live = LiveWorkspace(root, watch=self._watching)
         previous, self._live = self._live, live
         if previous is not None:
             previous.stop()
@@ -668,6 +680,14 @@ class Service:
             return require_sandbox(path)
         except UnsafePathError as error:
             raise ServiceError(SANDBOX_ONLY) from error
+
+
+def _left_behind(left: tuple[str, ...]) -> str:
+    """Ce que l'annulation n'a pas pu remettre, dit en une phrase ; vide si tout est revenu."""
+    if not left:
+        return ""
+    named = ", ".join(left[:MAX_NAMED]) + (f" et {len(left) - MAX_NAMED} autre(s)" if len(left) > MAX_NAMED else "")
+    return LEFT_BEHIND.format(count=len(left), files=named)
 
 
 def _overlap(a: Path, b: Path) -> bool:
