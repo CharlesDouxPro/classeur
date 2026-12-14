@@ -90,8 +90,10 @@ def _vision_ocr(image: Image.Image, languages: tuple[str, ...]) -> str:
     import Vision
     from Foundation import NSData
 
+    # TIFF non compressé : les mêmes pixels qu'un PNG (même texte lu), sans la compression, qui
+    # coûtait plus que Vision lui-même sur une photo de 12 Mpx (200 ms contre 40 ms ici).
     buffer = io.BytesIO()
-    image.convert("RGB").save(buffer, format="PNG")
+    image.convert("RGB").save(buffer, format="TIFF")
     raw = buffer.getvalue()
 
     with objc.autorelease_pool():
