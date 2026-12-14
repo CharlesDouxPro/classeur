@@ -147,7 +147,10 @@ uv run --extra agent python scripts/eval_assistant.py   # 45 demandes : tests/fi
 
 Sur un Mac M4 Max : **43/45 justes (96 %), aucune action hors de l'attendu**, 0,6 s par demande
 (1,7 s au plus, la première). Les deux ratés finissent en « pas compris », jamais en mauvaise
-retouche. Les consignes et les exemples restent en mémoire d'une demande à l'autre : sans
+retouche. Vérifié aussi dans l'appli construite (`dist/classeur.app`) : 1,3 s pour la première
+réponse d'un lancement (SHA-256 revérifié et modèle chargé compris), 0,6 s ensuite ; la toute
+première fois qu'une nouvelle version de l'appli sert l'agent, macOS compile ses shaders Metal
+(~13 s, une seule fois). Les consignes et les exemples restent en mémoire d'une demande à l'autre : sans
 cela, Qwen3.5 (un modèle hybride) les relisait à chaque fois.
 
 ## Pipeline
