@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import sys
 from pathlib import Path
 
 import pytest
@@ -8,6 +9,12 @@ import pytest
 from classeur import sandbox as sandbox_mod
 from classeur import scan as scan_mod
 from classeur.safety import STATE_DIR
+
+# Le cœur natif ne lit l'inode que sous macOS et Linux (sous Windows, la bibliothèque standard de
+# Rust ne le donne qu'en version instable) : un fichier déplacé y est relu, même empreinte, plus lent.
+needs_inode = pytest.mark.skipif(
+    sys.platform == "win32", reason="sans inode (Windows) : un fichier déplacé est relu, même résultat"
+)
 
 
 @pytest.fixture(scope="session")

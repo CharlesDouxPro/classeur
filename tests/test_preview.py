@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -126,6 +127,8 @@ def service(tmp_path: Path) -> Service:
 def launched(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
     calls: list[list[str]] = []
     monkeypatch.setattr(preview_mod, "_launch", lambda argv: calls.append(argv))
+    if sys.platform == "win32":  # « ouvrir » y passe par os.startfile, pas par une commande
+        monkeypatch.setattr(preview_mod.os, "startfile", lambda path: calls.append(["startfile", str(path)]))
     return calls
 
 
@@ -177,8 +180,11 @@ def test_open_and_reveal_use_the_system_on_files_of_the_plan(
     service.open_file(invoice)
     service.reveal(invoice)
 
-    assert len(launched) == 2
-    assert all(str(sandbox / "facture.pdf") in " ".join(argv) for argv in launched)
+    opened, revealed = launched
+    assert str(sandbox / "facture.pdf") in " ".join(opened)
+    # Linux n'a pas de « montrer dans le dossier » commun à tous les bureaux : on ouvre le dossier
+    shown = sandbox if sys.platform.startswith("linux") else sandbox / "facture.pdf"
+    assert str(shown) in " ".join(revealed)
 
 
 def test_a_file_turned_into_a_script_is_never_opened(service: Service, sandbox: Path, launched: list[list[str]]) -> None:

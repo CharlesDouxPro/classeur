@@ -17,7 +17,7 @@ from classeur.safety import STATE_DIR
 from classeur.scan import SECRET_RULES_KEY, STAMP_COLUMNS, Index, Record, scan
 from classeur.understand import heuristic
 
-from .conftest import snapshot
+from .conftest import needs_inode, snapshot
 
 
 def _plan(sandbox: Path) -> tuple[list[Record], list[Placement], Plan]:
@@ -150,6 +150,7 @@ def test_rescan_of_an_untouched_folder_neither_hashes_nor_rewrites(
 
 
 @pytest.mark.usefixtures("settled")
+@needs_inode
 def test_the_files_of_a_renamed_folder_are_not_hashed_again(sandbox: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Renommer un dossier ne touche pas ses fichiers : leur état se retrouve par l'inode."""
     scan(sandbox)

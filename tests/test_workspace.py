@@ -18,6 +18,7 @@ from classeur import workspace as workspace_mod
 from classeur.safety import STATE_DIR
 from classeur.workspace import Workspace, WorkspaceMissing
 
+from .conftest import needs_inode
 from .conftest import write_file as _write
 
 
@@ -103,6 +104,7 @@ def test_a_folder_moved_into_another_is_one_change(folder: Path) -> None:
     ]
 
 
+@needs_inode
 @pytest.mark.usefixtures("settled")
 def test_the_files_of_a_renamed_folder_are_not_read_again(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Renommer un dossier ne touche pas ses fichiers : leur empreinte se reprend par l'inode."""
