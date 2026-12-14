@@ -12,27 +12,13 @@ un chemin qui sortirait du dossier (`..`, lien symbolique) est refusé avant tou
 from __future__ import annotations
 
 import os
-import re
 import sys
 from pathlib import Path
 
+import classeur_core
+
 MARKER = ".classeur-sandbox"
 STATE_DIR = ".classeur"
-
-# Fichiers d'identifiants : classeur ne les lit pas, ne les copie pas, ne les déplace pas.
-# Pas de « .key » : c'est aussi l'extension des présentations Keynote.
-SECRET_NAME = re.compile(
-    r"backup[-_ ]?codes?|recovery[-_ ]?codes?|codes?[-_ ]de[-_ ]secours|client[-_]secret"
-    r"|credentials?|secrets?\b|passwords?|mots?[-_ ]de[-_ ]passe|^id_(rsa|dsa|ecdsa|ed25519)"
-    r"|\.(pem|p12|pfx|kdbx|ovpn)$|^\.env",
-    re.I,
-)
-SECRET_CONTENT = re.compile(
-    rb"-----BEGIN [A-Z ]*PRIVATE KEY-----|\"client_secret\"\s*:|aws_secret_access_key"
-    rb"|\bsk-[A-Za-z0-9_-]{20,}|\bghp_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}"
-    rb"|\bhf_[A-Za-z0-9]{30,}"
-)
-SECRET_SNIFF_BYTES = 16 * 1024
 
 
 class UnsafePathError(Exception):
@@ -66,9 +52,7 @@ def require_folder(root: Path) -> Path:
         raise UnsafePathError(f"{root} est un dossier système ou d'applications : refusé.")
     if root.is_relative_to(home) and any(part.startswith(".") for part in root.relative_to(home).parts):
         raise UnsafePathError(f"{root} est un dossier caché (réglages d'applications) : refusé.")
-    from classeur.scan import is_atomic_dir  # scan dépend de ce module : import au moment de l'appel
-
-    if is_atomic_dir(root):
+    if classeur_core.is_atomic_dir(root):
         raise UnsafePathError(f"{root} est un projet de code ou un paquet : le ranger casserait ses chemins. Refusé.")
     return root
 
@@ -126,13 +110,7 @@ def looks_secret(path: Path) -> bool:
     """Vrai pour un fichier qui ressemble à des identifiants, d'après son nom ou ses premiers octets.
 
     Mieux vaut laisser en place un fichier anodin que lire, indexer ou copier des
-    codes de secours, une clé privée ou un secret OAuth.
+    codes de secours, une clé privée ou un secret OAuth. Les motifs sont dans le cœur natif
+    (`core/src/rules.rs`), qui fait le même contrôle pendant le parcours.
     """
-    if SECRET_NAME.search(path.name):
-        return True
-    try:
-        with open(path, "rb") as f:
-            head = f.read(SECRET_SNIFF_BYTES)
-    except OSError:
-        return False
-    return SECRET_CONTENT.search(head) is not None
+    return classeur_core.looks_secret(path)

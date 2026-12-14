@@ -133,3 +133,8 @@ def test_lgpl_is_recognised_in_licence_texts(text: str, lgpl: bool) -> None:
     notice = notices.Notice("paquet", "1.0", "MIT", "https://example.org", (("LICENSE", text),))
 
     assert notice.is_lgpl is lgpl
+
+
+def test_the_native_core_ships_the_same_licence_as_classeur() -> None:
+    repository = Path(__file__).resolve().parents[1]
+    assert (repository / "core" / "LICENSE").read_bytes() == (repository / "LICENSE").read_bytes()

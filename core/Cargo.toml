@@ -1,0 +1,30 @@
+[package]
+name = "classeur_core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.87"
+description = "Cœur natif de classeur : parcours du dossier, empreintes et contrôles par fichier."
+license = "FSL-1.1-ALv2"
+publish = false
+
+[lib]
+name = "classeur_core"
+crate-type = ["cdylib", "rlib"]
+
+[features]
+# Le module Python (maturin l'active) ; sans lui, `cargo test` reste du Rust pur.
+python = ["dep:pyo3", "pyo3/extension-module", "pyo3/abi3-py312"]
+
+[dependencies]
+aho-corasick = "1.1"
+pyo3 = { version = "0.30", optional = true }
+rayon = "1.11"
+regex = "1.12"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1

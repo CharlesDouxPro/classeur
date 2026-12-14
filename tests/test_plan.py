@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import os
+import sqlite3
+from contextlib import closing
 from pathlib import Path
 
+import classeur_core
 import pytest
 
 from classeur import extract as extract_mod
 from classeur.embed import TfidfEmbedder, document_text
 from classeur.organize import Placement, organize
 from classeur.plan import Move, Plan, apply, build, undo
-from classeur.scan import Record, scan
+from classeur.safety import STATE_DIR
+from classeur.scan import SECRET_RULES_KEY, STAMP_COLUMNS, Index, Record, scan
 from classeur.understand import heuristic
 
 from .conftest import snapshot
@@ -120,6 +125,79 @@ def test_rescan_rereads_files_when_the_extractor_changes(sandbox: Path, monkeypa
     monkeypatch.setattr(extract_mod, "EXTRACTOR_VERSION", extract_mod.EXTRACTOR_VERSION + 1)
     scan(sandbox, progress=read.append)
     assert len(read) == count  # extracteur corrigé : tout est relu
+
+
+def test_rescan_of_an_untouched_folder_neither_hashes_nor_rewrites(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    scan(sandbox)
+    known: list[int] = []
+    hash_files = classeur_core.stat_and_hash
+
+    def spying(paths, states):
+        known.append(sum(state is not None for state in states))
+        return hash_files(paths, states)
+
+    written: list[str] = []
+    monkeypatch.setattr(classeur_core, "stat_and_hash", spying)
+    monkeypatch.setattr(Index, "upsert", lambda self, record, stamped=None: written.append(record.path))
+
+    records, _ = scan(sandbox)
+
+    assert known == [len(records)]  # chaque empreinte reprise de l'état connu, sans relire
+    assert written == []  # rien n'a bougé : l'index n'est pas réécrit
+
+
+def test_the_walk_skips_known_files_only_under_the_same_secret_rule(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    records, _ = scan(sandbox)
+    given: list[int | None] = []
+    native_walk = classeur_core.walk
+
+    def spying(root, known=None):
+        given.append(None if known is None else len(known))
+        return native_walk(root, known)
+
+    monkeypatch.setattr(classeur_core, "walk", spying)
+    scan(sandbox)
+    with closing(sqlite3.connect(sandbox / STATE_DIR / "index.db")) as db:
+        db.execute("update meta set value = 'règle précédente' where key = ?", (SECRET_RULES_KEY,))
+        db.commit()
+    scan(sandbox)
+    scan(sandbox)
+
+    # connus avec la même règle, puis tout est flairé à nouveau, puis la règle est de nouveau la bonne
+    assert given == [len(records), None, len(records)]
+
+
+def test_an_index_from_a_previous_version_is_upgraded_without_rereading(sandbox: Path) -> None:
+    scan(sandbox)
+    with closing(sqlite3.connect(sandbox / STATE_DIR / "index.db")) as db:
+        for column in STAMP_COLUMNS:
+            db.execute(f"alter table files drop column {column}")
+        db.commit()
+    read: list[str] = []
+
+    scan(sandbox, progress=read.append)
+
+    assert read == []  # reconnus par leur empreinte, comme avant
+    with closing(sqlite3.connect(sandbox / STATE_DIR / "index.db")) as db:
+        assert db.execute("select count(*) from files where mtime_ns is null").fetchone() == (0,)
+
+
+def test_a_file_rewritten_with_its_old_date_is_read_again(sandbox: Path) -> None:
+    records, _ = scan(sandbox)
+    old = next(r for r in records if r.path.endswith((".md", ".txt")))
+    path = sandbox / old.path
+    before = path.stat()
+    data = path.read_bytes()
+    path.write_bytes(data[:-1] + (b"Y" if data.endswith(b"X") else b"X"))  # même taille
+    os.utime(path, ns=(before.st_atime_ns, before.st_mtime_ns))  # comme `cp -p` ou `rsync -t`
+
+    again, _ = scan(sandbox)
+
+    assert next(r for r in again if r.path == old.path).sha256 != old.sha256
 
 
 def test_rescan_after_apply_reuses_the_index(sandbox: Path) -> None:

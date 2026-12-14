@@ -1,0 +1,26 @@
+[build-system]
+requires = ["maturin>=1.9,<2"]
+build-backend = "maturin"
+
+[project]
+name = "classeur-core"
+version = "0.1.0"
+description = "Cœur natif de classeur : parcours du dossier, empreintes et contrôles par fichier."
+requires-python = ">=3.12"
+license = "FSL-1.1-ALv2"
+# Copie de ../LICENSE (une roue ne peut citer un fichier hors de son dossier) ; test_notices.py
+# vérifie qu'elles restent identiques
+license-files = ["LICENSE"]
+
+[tool.maturin]
+features = ["python"]
+module-name = "classeur_core"
+
+# uv recompile le module quand le code Rust change (sinon il garde la roue en cache)
+[tool.uv]
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+]

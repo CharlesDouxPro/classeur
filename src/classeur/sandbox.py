@@ -21,11 +21,11 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 from pathlib import Path
 
+from classeur_core import is_atomic_dir
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from classeur.filetypes import Kind, detect
 from classeur.safety import MARKER, UnsafePathError, looks_secret
-from classeur.scan import is_atomic_dir
 
 # Ce que classeur sait lire aujourd'hui : archives, .doc anciens et binaires
 # n'apprendraient rien au test et prendraient des places dans l'échantillon.

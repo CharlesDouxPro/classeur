@@ -14,3 +14,6 @@ dist/
 
 # Réglages locaux de Claude Code (aperçu du site)
 .claude/
+
+# Compilation du cœur Rust
+core/target/

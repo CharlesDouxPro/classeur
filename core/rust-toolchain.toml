@@ -1,0 +1,4 @@
+# La même chaîne Rust en local et dans la CI (dtolnay/rust-toolchain lit ce fichier).
+[toolchain]
+channel = "1.94.1"
+components = ["clippy", "rustfmt"]

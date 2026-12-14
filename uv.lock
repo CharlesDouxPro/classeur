@@ -6,6 +6,12 @@ resolution-markers = [
     "sys_platform != 'linux'",
 ]
 
+[manifest]
+members = [
+    "classeur",
+    "classeur-core",
+]
+
 [[package]]
 name = "accelerate"
 version = "1.16.0"
@@ -160,6 +166,7 @@ name = "classeur"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
+    { name = "classeur-core" },
     { name = "fpdf2" },
     { name = "numpy" },
     { name = "onnxruntime", marker = "sys_platform != 'darwin'" },
@@ -203,6 +210,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "classeur-core", editable = "core" },
     { name = "fpdf2", specifier = ">=2.7" },
     { name = "gliner2", extras = ["local"], marker = "extra == 'models'", specifier = "==2.1.0" },
     { name = "huggingface-hub", marker = "extra == 'models'", specifier = ">=0.24" },
@@ -234,6 +242,11 @@ provides-extras = ["models", "portable", "app"]
 
 [package.metadata.requires-dev]
 dev = [{ name = "pytest", specifier = ">=8" }]
+
+[[package]]
+name = "classeur-core"
+version = "0.1.0"
+source = { editable = "core" }
 
 [[package]]
 name = "click"
