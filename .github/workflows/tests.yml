@@ -1,9 +1,37 @@
 # Les tests sur les trois systèmes : Apple Vision sur macOS, RapidOCR sur Windows et Linux.
+# Le cœur natif (core/, Rust) se compile pendant `uv sync` : la chaîne Rust de
+# core/rust-toolchain.toml est installée avant, et ses compilations gardées en cache.
 name: tests
 
 on: [push, pull_request]
 
+permissions:
+  contents: read
+
 jobs:
+  rust:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: core
+    steps:
+      - uses: actions/checkout@v4
+      - name: Chaîne Rust (version de core/rust-toolchain.toml)
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" --profile minimal -c clippy -c rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-deny,cargo-about
+      - run: cargo fmt --check
+      - run: cargo clippy --all-targets --all-features -- -D warnings
+      - run: cargo test
+      - name: Licences et provenance des crates (deny.toml)
+        run: cargo deny check
+      - name: THIRD-PARTY.txt à jour (cargo about, about.toml)
+        run: cargo about generate --all-features about.hbs | diff -u THIRD-PARTY.txt -
+
   tests:
     strategy:
       fail-fast: false
@@ -12,6 +40,12 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - name: Chaîne Rust (version de core/rust-toolchain.toml)
+        shell: bash
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' core/rust-toolchain.toml)" --profile minimal -c clippy -c rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --frozen
       - run: uv run --frozen pytest -q

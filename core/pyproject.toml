@@ -8,9 +8,10 @@ version = "0.1.0"
 description = "Cœur natif de classeur : parcours du dossier, empreintes et contrôles par fichier."
 requires-python = ">=3.12"
 license = "FSL-1.1-ALv2"
-# Copie de ../LICENSE (une roue ne peut citer un fichier hors de son dossier) ; test_notices.py
-# vérifie qu'elles restent identiques
-license-files = ["LICENSE"]
+# LICENSE : copie de ../LICENSE (une roue ne peut citer un fichier hors de son dossier) ;
+# test_notices.py vérifie qu'elles restent identiques. THIRD-PARTY.txt : les crates compilées
+# dans le module (cargo about, voir about.toml), reprises par packaging/notices.py.
+license-files = ["LICENSE", "THIRD-PARTY.txt"]
 
 [tool.maturin]
 features = ["python"]
@@ -23,4 +24,5 @@ cache-keys = [
     { file = "Cargo.toml" },
     { file = "Cargo.lock" },
     { file = "src/**/*.rs" },
+    { file = "THIRD-PARTY.txt" },
 ]

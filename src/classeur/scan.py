@@ -359,6 +359,14 @@ def _read_all(
                 yield i, future.result()
 
 
+def read_with_workers(paths: list[Path], workers: int) -> int:
+    """Lit *paths* dans *workers* processus à part, comme une grosse analyse ; rend le nombre de
+    fichiers lus. Sert à vérifier que l'appli empaquetée sait lancer ses lecteurs (app/selfcheck.py)."""
+    context = multiprocessing.get_context("spawn")
+    with ProcessPoolExecutor(max_workers=workers, mp_context=context) as pool:
+        return sum(1 for _ in pool.map(_read, paths))
+
+
 def _readers(count: int) -> int:
     if count < PARALLEL_MIN_FILES:
         return 1

@@ -1,7 +1,7 @@
 """Construit l'appli installable du système courant : .dmg (macOS), installeur .exe (Windows), .tar.gz (Linux).
 
     UV_PROJECT_ENVIRONMENT=.venv-build uv sync --frozen --extra app --extra agent --no-dev
-    UV_PROJECT_ENVIRONMENT=.venv-build uv run --frozen --with pyinstaller python packaging/build.py
+    UV_PROJECT_ENVIRONMENT=.venv-build uv run --frozen --no-dev --with pyinstaller python packaging/build.py
 
 Dans un environnement à part, sans les modèles (torch, mlx…) : l'appli installée garde le
 moteur léger (règles, TF-IDF, OCR du système) et reste petite. Le moteur de l'agent classeur
@@ -53,7 +53,7 @@ INNO_DEFAULT = Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe")
 EXTRAS = ("app", "agent")
 # Garde-fou si on construit depuis l'environnement de développement : jamais les modèles dans l'appli
 EXCLUDED = ("torch", "torchvision", "transformers", "sentence_transformers", "mlx", "mlx_lm",
-            "gliner2", "tensorflow", "matplotlib", "IPython", "pytest", "tkinter",
+            "gliner2", "tensorflow", "matplotlib", "IPython", "pytest", "_pytest", "tkinter",
             "readline", "curses",  # GNU readline (GPL) arrive avec le Python de conda ; inutile dans une fenêtre
             "pillow_heif")  # son encodeur x265 est sous GPL : l'appli lit les HEIC avec pi-heif  # fmt: skip
 ICON_SIZE = 1024

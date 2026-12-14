@@ -14,6 +14,7 @@ import os
 import sys
 import threading
 import webbrowser
+from pathlib import Path
 
 from classeur.app import server as server_mod
 from classeur.app.service import Service, app_dir
@@ -32,9 +33,11 @@ OFFLINE_ENV = {"HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1", "HF_HUB_DISAB
 
 def main(argv: list[str] | None = None) -> None:
     args = _parse(argv)
-    _setup_logging()
     for name, value in OFFLINE_ENV.items():
         os.environ.setdefault(name, value)
+    if args.verifier:
+        sys.exit(_self_check(Path(args.verifier)))
+    _setup_logging()
     service = Service(app_dir())
     threading.Thread(target=service.revalidate_licence, name="classeur-licence", daemon=True).start()
     threading.Thread(target=service.start_workspace, name="classeur-espace-reprise", daemon=True).start()
@@ -59,11 +62,25 @@ def _setup_logging() -> None:
     )
 
 
+def _self_check(report: Path) -> int:
+    """Sans fenêtre ni dossier d'appli : le journal va à côté du rapport (la CI garde les deux)."""
+    from classeur.app import selfcheck
+
+    handler = logging.FileHandler(report.with_suffix(".log"), mode="w", encoding="utf-8")
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s : %(message)s", handlers=[handler], force=True
+    )
+    return selfcheck.run(report)
+
+
 def _parse(argv: list[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(prog="classeur-app", description="Range tes fichiers par sens, en local.")
     parser.add_argument("--navigateur", action="store_true", help="Ouvre la page dans le navigateur au lieu d'une fenêtre.")
     parser.add_argument("--sans-ouvrir", action="store_true", help="Avec --navigateur : affiche l'adresse sans l'ouvrir.")
     parser.add_argument("--port", type=int, default=0, help="Port local (0 : un port libre).")
+    parser.add_argument(
+        "--verifier", metavar="RAPPORT", help="Vérifie l'appli sans fenêtre, écrit RAPPORT (JSON) et quitte (CI)."
+    )
     return parser.parse_args(argv)
 
 

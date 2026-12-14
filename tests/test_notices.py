@@ -138,3 +138,16 @@ def test_lgpl_is_recognised_in_licence_texts(text: str, lgpl: bool) -> None:
 def test_the_native_core_ships_the_same_licence_as_classeur() -> None:
     repository = Path(__file__).resolve().parents[1]
     assert (repository / "core" / "LICENSE").read_bytes() == (repository / "LICENSE").read_bytes()
+
+
+def test_the_native_core_brings_the_licences_of_its_rust_crates() -> None:
+    """THIRD-PARTY.txt (cargo about) part dans la roue de classeur-core, puis dans les mentions de l'appli."""
+    from importlib import metadata
+
+    notice = notices.notice_for(metadata.distribution("classeur-core"))
+
+    origins = [origin for origin, _ in notice.texts]
+    assert any(origin.endswith("THIRD-PARTY.txt") for origin in origins), origins
+    rust = next(text for origin, text in notice.texts if origin.endswith("THIRD-PARTY.txt"))
+    for crate in ("pyo3 ", "rayon ", "regex ", "sha2 ", "unicode-ident "):
+        assert crate in rust, crate

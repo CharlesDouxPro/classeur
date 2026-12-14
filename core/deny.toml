@@ -1,0 +1,24 @@
+# cargo deny check : licences et provenance des crates du cœur natif (lancé par la CI).
+[graph]
+all-features = true
+
+[licenses]
+# Licences permissives seulement : rien qui obligerait à changer la licence de l'appli
+allow = [
+    "MIT",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception", # target-lexicon, utilisé seulement à la compilation (pyo3-build-config)
+    "Unicode-3.0",
+]
+confidence-threshold = 0.93
+
+[licenses.private]
+ignore = true # classeur_core lui-même (publish = false) : sa licence est la nôtre, FSL-1.1-ALv2
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"

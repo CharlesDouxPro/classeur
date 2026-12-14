@@ -1,4 +1,5 @@
-# La même chaîne Rust en local et dans la CI (dtolnay/rust-toolchain lit ce fichier).
+# La même chaîne Rust en local (rustup lit ce fichier) et dans la CI (tests.yml et release.yml
+# installent la version de « channel »).
 [toolchain]
 channel = "1.94.1"
 components = ["clippy", "rustfmt"]

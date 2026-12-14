@@ -87,7 +87,7 @@ Choisir un dossier, **Analyser**, lire le plan (gratuit), **Appliquer** (licence
 
 ```bash
 UV_PROJECT_ENVIRONMENT=.venv-build uv sync --frozen --extra app --extra agent --no-dev
-UV_PROJECT_ENVIRONMENT=.venv-build uv run --frozen --with pyinstaller python packaging/build.py
+UV_PROJECT_ENVIRONMENT=.venv-build uv run --frozen --no-dev --with pyinstaller python packaging/build.py
 ```
 
 Produit `dist/classeur-<version>-<système>.dmg`, `-setup.exe` (Inno Setup) ou `.tar.gz`,

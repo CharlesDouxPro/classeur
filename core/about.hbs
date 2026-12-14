@@ -1,0 +1,11 @@
+Logiciels tiers compilés dans classeur_core (le cœur natif de classeur)
+Généré par cargo about depuis Cargo.lock : ne pas modifier à la main.
+{{#each licenses}}
+
+================================================================================
+{{name}} ({{id}})
+Utilisé par :{{#each used_by}} {{crate.name}} {{crate.version}}{{#unless @last}},{{/unless}}{{/each}}
+--------------------------------------------------------------------------------
+
+{{{text}}}
+{{/each}}

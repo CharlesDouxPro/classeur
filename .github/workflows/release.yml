@@ -30,6 +30,12 @@ jobs:
       HAS_MAC_CERT: ${{ secrets.MACOS_CERT_P12 != '' }}
     steps:
       - uses: actions/checkout@v4
+      - name: Chaîne Rust (version de core/rust-toolchain.toml), pour compiler le cœur natif
+        shell: bash
+        run: rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' core/rust-toolchain.toml)" --profile minimal -c clippy -c rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: "core -> target"
       - uses: astral-sh/setup-uv@v6
 
       - name: Tests
@@ -68,7 +74,29 @@ jobs:
           APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
         run: |
           uv sync --frozen --extra app --extra agent --no-dev
-          uv run --frozen --with pyinstaller python packaging/build.py
+          uv run --frozen --no-dev --with pyinstaller python packaging/build.py
+
+      # L'appli construite, sans fenêtre : analyse d'un bac de démonstration (lecteurs dans des
+      # processus à part, OCR, cœur natif), puis suivi du dossier (src/classeur/app/selfcheck.py)
+      - name: L'appli construite se vérifie elle-même
+        shell: bash
+        run: |
+          case "$RUNNER_OS" in
+            macOS) app="dist/classeur.app/Contents/MacOS/classeur" ;;
+            Windows) app="dist/classeur/classeur.exe" ;;
+            *) app="dist/classeur/classeur" ;;
+          esac
+          "$app" --verifier "$RUNNER_TEMP/verification.json" || status=$?
+          cat "$RUNNER_TEMP/verification.json" || true
+          exit "${status:-0}"
+
+      - name: Journal de la vérification (si elle a échoué)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verification-${{ matrix.os }}
+          path: ${{ runner.temp }}/verification.*
+          if-no-files-found: ignore
 
       - uses: actions/upload-artifact@v4
         with:

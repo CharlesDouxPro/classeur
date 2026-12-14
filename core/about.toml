@@ -1,0 +1,7 @@
+# cargo about generate --all-features about.hbs -o THIRD-PARTY.txt : les licences des crates compilées dans le module.
+# Le fichier produit part dans la roue (license-files), et de là dans les mentions de l'appli.
+accepted = ["MIT", "Apache-2.0", "Unicode-3.0"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+# classeur_core lui-même n'est pas un tiers : sa licence (FSL-1.1-ALv2) est le fichier LICENSE
+private = { ignore = true }
