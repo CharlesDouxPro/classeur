@@ -26,6 +26,7 @@ from classeur.scan import scan
 
 REFERENCES = Path(__file__).parent / "fixtures" / "parity"
 REMAKE = os.environ.get("CLASSEUR_REFAIRE_REFERENCES") == "1"
+CORES_FOR_TWO_READERS = 4
 
 
 def _plan_of(root: Path) -> dict[str, object]:
@@ -109,9 +110,15 @@ def test_stopping_a_parallel_reading_does_not_wait_for_the_whole_queue(
 
 
 def _reading_mode(monkeypatch: pytest.MonkeyPatch, parallel: bool) -> None:
-    """Force la lecture dans un seul processus, ou dans plusieurs même pour un petit bac."""
+    """Force la lecture dans un seul processus, ou dans plusieurs même pour un petit bac.
+
+    classeur lit avec la moitié des cœurs : une machine à 3 cœurs (le Mac de la CI) n'aurait
+    qu'un lecteur ; on lui en prête assez pour en avoir deux.
+    """
     monkeypatch.setattr(scan_mod, "PARALLEL_MIN_FILES", 1 if parallel else 10**9)
     monkeypatch.setattr(scan_mod, "FILES_PER_READER", 1)
+    cores = max(CORES_FOR_TWO_READERS, os.cpu_count() or 0)
+    monkeypatch.setattr(scan_mod.os, "cpu_count", lambda: cores)
     assert (scan_mod._readers(31) > 1) is parallel
 
 
