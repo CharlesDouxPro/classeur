@@ -115,6 +115,10 @@ def _routes(service: Service) -> dict[str, Route]:
         "/api/buy": lambda b: service.buy(),
         "/api/link": lambda b: service.open_link(text(b, "name")),
         "/api/demo": lambda b: service.create_demo(),
+        # ---- espace de travail
+        "/api/workspace": lambda b: service.follow(text(b, "folder")),
+        "/api/workspace/tree": lambda b: service.workspace_tree(),
+        "/api/workspace/forget": lambda b: service.unfollow(),
         "/api/browse": lambda b: service.browse(),
     }
 

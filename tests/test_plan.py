@@ -20,13 +20,6 @@ from classeur.understand import heuristic
 from .conftest import snapshot
 
 
-@pytest.fixture
-def settled(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Les fichiers du bac à sable viennent d'être copiés : sans ça, leur état serait trop récent
-    pour être retenu (`RACY_WINDOW_NS`), comme celui de vrais fichiers modifiés à l'instant."""
-    monkeypatch.setattr(scan_mod, "RACY_WINDOW_NS", 0)
-
-
 def _plan(sandbox: Path) -> tuple[list[Record], list[Placement], Plan]:
     records, _ = scan(sandbox, understand=heuristic, backend_name="h")
     vectors = TfidfEmbedder().embed([document_text(r) for r in records])
@@ -155,6 +148,27 @@ def test_rescan_of_an_untouched_folder_neither_hashes_nor_rewrites(
 
     assert known == [len(records)]  # chaque empreinte reprise de l'état connu, sans relire
     assert written == []  # rien n'a bougé : l'index n'est pas réécrit
+
+
+@pytest.mark.usefixtures("settled")
+def test_the_files_of_a_renamed_folder_are_not_hashed_again(sandbox: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Renommer un dossier ne touche pas ses fichiers : leur état se retrouve par l'inode."""
+    scan(sandbox)
+    (sandbox / "vieux trucs").rename(sandbox / "archives")
+    reused: list[tuple[int, int]] = []
+    hash_files = classeur_core.stat_and_hash
+
+    def spying(paths, states):
+        result = hash_files(paths, states)
+        reused.append((sum(s is not None and tuple(s) == tuple(n) for s, n in zip(states, result)), len(result)))
+        return result
+
+    monkeypatch.setattr(classeur_core, "stat_and_hash", spying)
+
+    scan(sandbox)
+
+    [(known, total)] = reused
+    assert known == total  # les fichiers d'« archives » compris
 
 
 @pytest.mark.usefixtures("settled")

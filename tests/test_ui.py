@@ -127,7 +127,7 @@ def test_renaming_without_a_licence_opens_the_licence_window(page) -> None:
 
 
 def test_tree_view_shows_folders_then_files_and_takes_drops(page, sandbox: Path) -> None:
-    page.click("[data-view='graph']")
+    page.click("#result [data-view='graph']")
     page.wait_for_selector(".graph .gfolder")
     assert page.locator(".graph .file").count() == 0  # fichiers repliés : « 12 fichiers ▸ »
 
@@ -192,3 +192,40 @@ def test_the_agent_installs_then_its_proposal_is_applied_in_one_click(
 
     assert _planned(sandbox)["facture.pdf"].startswith("Archives de l'agent/")
     assert snapshot(sandbox) == before
+
+
+def test_my_classeur_shows_the_followed_folder_and_what_arrives(tmp_path: Path, sandbox: Path) -> None:
+    """La carte « Mon classeur » : suivre un dossier, le voir en liste et en arbre, puis voir arriver
+    un fichier posé dans le Finder (surveillance réelle, sans recharger la page)."""
+    service = Service(tmp_path / "appli", vendor=licence.Vendor(), checkout_url="", real_folders=False)
+    local = server.start(service)
+    try:
+        with sync_api.sync_playwright() as p:
+            browser = _launch(p)
+            if browser is None:
+                pytest.skip("Ni Chromium de Playwright ni Chrome : `playwright install chromium`")
+            tab = browser.new_page(viewport={"width": 1200, "height": 1600})
+            errors: list[str] = []
+            tab.on("pageerror", lambda error: errors.append(str(error)))
+            tab.goto(local.url)
+
+            tab.fill("#ws-folder", str(sandbox))
+            tab.click("#ws-follow")
+            tab.wait_for_selector('#ws-state[data-state="ready"]', timeout=TIMEOUT_MS)
+            tab.wait_for_selector("#ws-tree summary")
+            assert sandbox.name in tab.inner_text("#ws-name")
+            assert "classeur suit ce dossier" in tab.inner_text("#ws-changes")
+
+            (sandbox / "Bon de commande Atlas.txt").write_text("Bon de commande du projet Atlas", encoding="utf-8")
+            tab.wait_for_selector("#ws-changes li:has-text('Arrivé : Bon de commande Atlas.txt')", timeout=TIMEOUT_MS)
+            tab.wait_for_selector("#ws-tree .file:has-text('Bon de commande Atlas.txt') .badge-change")
+
+            tab.click("#workspace .view[data-view='graph']")
+            tab.wait_for_selector("#ws-tree .graph.readonly")
+            assert tab.locator("#ws-tree [draggable='true']").count() == 0
+            assert tab.locator("#ws-tree .folder-actions").count() == 0
+            assert errors == [], errors
+            browser.close()
+    finally:
+        local.stop()
+        service.close()

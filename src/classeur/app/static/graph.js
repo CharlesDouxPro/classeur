@@ -15,21 +15,22 @@ const SVG_NS = "http://www.w3.org/2000/svg";
 
 /**
  * Le dendrogramme du plan. *expanded* : dossiers dont on montre les fichiers (sinon « 12 fichiers ▸ ») ;
- * *width* : la largeur disponible, en pixels.
+ * *width* : la largeur disponible, en pixels ; *readOnly* : rien à glisser ni à retoucher (le dossier
+ * suivi, tel qu'il est sur le disque).
  */
-export function graphView(result, { expanded, width }) {
+export function graphView(result, { expanded, width, readOnly = false, label = "Rangement proposé, en arbre" }) {
   const { placed, rows } = layout(shape(result, expanded));
   const geometry = columns(placed, width);
   const size = { width: Math.max(width, geometry.leafX + LEAF_MIN_PX), height: Math.max(1, rows) * ROW_PX };
 
   const box = document.createElement("div");
-  box.className = "graph";
+  box.className = readOnly ? "graph readonly" : "graph";
   box.style.width = `${size.width}px`;
   box.style.height = `${size.height}px`;
   box.setAttribute("role", "tree");
-  box.setAttribute("aria-label", "Rangement proposé, en arbre");
-  box.setAttribute("aria-multiselectable", "true");
-  box.append(links(placed, geometry, size), ...placed.map((item) => positioned(item, geometry, size)));
+  box.setAttribute("aria-label", label);
+  box.setAttribute("aria-multiselectable", String(!readOnly));
+  box.append(links(placed, geometry, size), ...placed.map((item) => positioned(item, geometry, size, readOnly)));
   return box;
 }
 
@@ -101,8 +102,8 @@ function x(item, geometry) {
   return isLeaf(item) ? geometry.leafX : geometry.starts[item.depth];
 }
 
-function positioned(item, geometry, size) {
-  const element = build(item.node);
+function positioned(item, geometry, size, readOnly) {
+  const element = readOnly ? frozen(build(item.node)) : build(item.node);
   const left = x(item, geometry);
   element.classList.add("gnode");
   element.style.left = `${left}px`;
@@ -143,9 +144,20 @@ function build(node) {
     default: {
       const file = fileNode(node.file);
       file.title = node.file.moved ? `${node.file.name}\nAvant : ${node.file.was}` : `${node.file.name}\nNe bouge pas`;
+      if (node.file.change) file.dataset.change = node.file.change;
       return file;
     }
   }
+}
+
+/** Le même nœud, sans glisser-déposer ni boutons de retouche. */
+function frozen(element) {
+  element.draggable = false;
+  delete element.dataset.drop;
+  element.querySelector(".folder-actions")?.remove();
+  if (element.classList.contains("file")) element.title = element.title.split("\n")[0];
+  if (element.classList.contains("groot")) element.removeAttribute("title");
+  return element;
 }
 
 function links(placed, geometry, size) {

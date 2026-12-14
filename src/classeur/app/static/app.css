@@ -561,3 +561,33 @@ body.dragging .dropzone { border-color: var(--accent); }
 .agent-links { margin-top: 10px; }
 .agent-links a { color: var(--accent); }
 .agent-links .link { margin-left: 6px; }
+
+/* ---- espace de travail : la carte « Mon classeur » (workspace.js) */
+.workspace.suggested { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.ws-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.ws-head h2 { margin-bottom: 4px; }
+.ws-name { color: var(--accent); }
+.ws-name:not(:empty)::before { content: "· "; color: var(--muted); }
+.pill { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); white-space: nowrap; }
+.pill:empty { display: none; }
+.pill[data-state="ready"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
+.pill[data-state="ready"]::before { content: "● "; }
+.pill[data-state="missing"], .pill[data-state="error"] { color: var(--danger); border-color: var(--danger); background: var(--danger-soft); }
+.ws-lead { margin: 6px 0 12px; }
+.ws-toolbar { margin: 12px 0; }
+.ws-layout { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; align-items: start; }
+@media (max-width: 860px) { .ws-layout { grid-template-columns: 1fr; } }
+.ws-tree { max-height: 460px; overflow: auto; }
+.tree .badge-change { font-size: 11.5px; padding: 1px 7px; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
+.tree .badge-change.replaced { background: var(--soft); color: var(--text); }
+.tree summary .changed { font-size: 11.5px; color: var(--accent); font-weight: 500; }
+.gnode[data-change] .name::after { content: " •"; color: var(--accent); }
+.graph.readonly .gfolder { cursor: default; }
+.graph.readonly .gfolder:hover { border-color: var(--line); }
+.ws-journal h3 { margin: 0 0 8px; font-size: 14px; }
+.ws-changes { list-style: none; margin: 0; padding: 0; max-height: 460px; overflow: auto; font-size: 13px; }
+.ws-changes li { padding: 6px 0; border-top: 1px solid var(--line); display: grid; grid-template-columns: 52px 1fr; column-gap: 8px; }
+.ws-changes li:first-child { border-top: 0; }
+.ws-changes .when { color: var(--muted); font-variant-numeric: tabular-nums; }
+.ws-changes .what { overflow-wrap: anywhere; }
+.ws-changes .offline { grid-column: 2; color: var(--muted); font-size: 12px; font-style: italic; }

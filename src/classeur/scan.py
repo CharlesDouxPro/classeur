@@ -25,7 +25,7 @@ import multiprocessing
 import os
 import sqlite3
 import time
-from collections.abc import Callable, Iterable, Iterator
+from collections.abc import Callable, Iterable, Iterator, Mapping
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass
 from pathlib import Path
@@ -181,7 +181,8 @@ def scan(
     started = time.time_ns()
     files, ignored, sniffed = classeur_core.walk(root, known)
     relatives = _relatives(files, root)
-    stamps = classeur_core.stat_and_hash(files, [_stamp(by_path.get(relative)) for relative in relatives])
+    known_states = {path: state for path, row in by_path.items() if (state := _stamp(row))}
+    stamps = classeur_core.stat_and_hash(files, hints(relatives, sniffed, known_states))
     kept = [_kept(before, now, started) for before, now in zip(sniffed, stamps, strict=True)]
 
     slots, unread, changed = _reuse(relatives, stamps, kept, rows)
@@ -232,6 +233,26 @@ def _relatives(files: list[Path], root: Path) -> list[str]:
         text = str(path)
         relatives.append(text[len(prefix) :] if text.startswith(prefix) else str(path.relative_to(root)))
     return relatives if os.sep == "/" else [relative.replace(os.sep, "/") for relative in relatives]
+
+
+def hints(
+    relatives: list[str], sniffed: list[tuple[int, int, int, int, int] | None], known: Mapping[str, Stamped]
+) -> list[Stamped | None]:
+    """L'état connu de chaque fichier, que `stat_and_hash` reprend s'il est encore exact : celui de
+    son chemin, sinon celui du même inode sur le même disque. Un dossier renommé ou déplacé ne touche
+    pas ses fichiers : leur empreinte se reprend sans les relire.
+
+    *sniffed* : l'état que le parcours a pris de chaque fichier. Jamais d'inode 0 (Windows, ou
+    système de fichiers sans inode) : il ne désigne aucun fichier en particulier.
+    """
+    by_inode = {(state[4], state[3]): state for state in known.values() if state[3] != 0}
+    found: list[Stamped | None] = []
+    for relative, now in zip(relatives, sniffed, strict=True):
+        state = known.get(relative)
+        if now is not None and now[3] != 0 and (state is None or tuple(state[:5]) != tuple(now)):
+            state = by_inode.get((now[4], now[3]), state)
+        found.append(state)
+    return found
 
 
 def _kept(sniffed: tuple[int, int, int, int, int] | None, hashed: Stamped, started: int) -> Stamped | None:

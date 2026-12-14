@@ -25,6 +25,10 @@ dependencies = [
     "pi-heif>=1.4.0",
     # Cœur natif (Rust, dossier core/) : parcours du dossier, empreintes, contrôles par fichier
     "classeur-core",
+    # Regroupement : vecteurs creux (scipy, déjà requis par scikit-learn)
+    "scipy>=1.11",
+    # Espace de travail : suivre le dossier rangé pendant que l'appli est ouverte (notify, en Rust)
+    "watchfiles>=1.0",
 ]
 
 [project.optional-dependencies]

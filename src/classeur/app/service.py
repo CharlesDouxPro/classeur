@@ -13,6 +13,7 @@ import sys
 import threading
 import webbrowser
 from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -24,8 +25,10 @@ from classeur import plan as plan_mod
 from classeur import preview as preview_mod
 from classeur import sandbox as sandbox_mod
 from classeur.app import licence as licence_mod
+from classeur.app import settings as settings_mod
 from classeur.app.agent_desk import STALE as AGENT_STALE
 from classeur.app.agent_desk import AgentDesk, AgentDeskError
+from classeur.app.live import LiveWorkspace
 from classeur.safety import (
     UnsafePathError,
     ensure_inside,
@@ -65,6 +68,7 @@ APPLY_STOPPED = (
     "Le rangement s'est arrêté en route ({error}). Ce qui a déjà bougé se remet en place "
     "avec « Annuler le dernier rangement »."
 )
+NOT_FOLLOWING = "Suis d'abord un dossier : « Suivre ce dossier »."
 UNDO_STOPPED = "L'annulation s'est arrêtée en route ({error}). Relance « Annuler le dernier rangement »."
 
 
@@ -133,6 +137,8 @@ class Service:
         self._root: Path | None = None
         self._editing: Editing | None = None
         self._agent = agent or AgentDesk(directory, background=background)
+        self._live: LiveWorkspace | None = None
+        self._following = threading.Lock()  # suivre, ne plus suivre : une demande à la fois
 
     # ----------------------------------------------------------------- état
 
@@ -155,6 +161,7 @@ class Service:
             "can_browse": self._pick_folder is not None,
             "models": self.models,
             "real_folders": self.real_folders,
+            "workspace": self._live.status() if self._live else None,
         }
 
     def revalidate_licence(self) -> None:
@@ -255,7 +262,8 @@ class Service:
         try:
             the_plan = _load_plan(root)
             after = Job(state="error", error=APPLY_STOPPED.format(error="arrêt inattendu"))
-            report = plan_mod.apply(root, the_plan, real_folder=self.real_folders, demo=self._demo)
+            with self._quieted(root):
+                report = plan_mod.apply(root, the_plan, real_folder=self.real_folders, demo=self._demo)
             after = Job()  # le plan est consommé : une nouvelle analyse repart de zéro
             with self._lock:
                 self._editing = None
@@ -271,7 +279,8 @@ class Service:
         root = self._folder(folder)
         after = self._claim("Annulation en cours")
         try:
-            restored, journal = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
+            with self._quieted(root):
+                restored, journal = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
             if journal is None:
                 raise ServiceError("Rien à annuler dans ce dossier.")
             after = Job()
@@ -282,6 +291,67 @@ class Service:
         finally:
             self._set_job(after)
         return {"restored": restored}
+
+    # ------------------------------------------------ espace de travail
+    # Le dossier rangé que classeur suit (app/live.py) : retenu dans les réglages, revérifié dès
+    # qu'il change tant que l'appli est ouverte, et au lancement suivant.
+
+    def start_workspace(self) -> None:
+        """Au lancement : reprend le dossier suivi la dernière fois (même absent pour l'instant :
+        un disque pas encore branché)."""
+        saved = settings_mod.load(self.directory).get("workspace")
+        if not saved:
+            return
+        path = Path(saved)
+        try:
+            root = self._folder(saved) if path.exists() else path
+        except ServiceError as refused:
+            logger.warning("Espace de travail %s plus suivi : %s", saved, refused)
+            return
+        with self._following:
+            if self._live is None:  # choisi entre-temps dans la fenêtre : ce choix l'emporte
+                self._watch(root)
+
+    def follow(self, folder: str) -> dict[str, Any]:
+        """Suit *folder* : l'appli le revérifie dès qu'il change, et s'ouvre dessus la fois suivante."""
+        root = self._folder(folder)
+        with self._following:
+            if self._live is None or self._live.root != root:
+                self._watch(root)
+            settings_mod.save(self.directory, workspace=str(root))
+        return self.status()
+
+    def unfollow(self) -> dict[str, Any]:
+        with self._following:
+            live, self._live = self._live, None
+            if live is not None:
+                live.stop()
+            settings_mod.save(self.directory, workspace=None)
+        return self.status()
+
+    def workspace_tree(self) -> dict[str, Any]:
+        if self._live is None:
+            raise ServiceError(NOT_FOLLOWING)
+        return self._live.tree()
+
+    def close(self) -> None:
+        """À la fermeture de l'appli : arrête la surveillance."""
+        if self._live is not None:
+            self._live.stop()
+
+    def _watch(self, root: Path) -> None:
+        live = LiveWorkspace(root, watch=self._background)
+        previous, self._live = self._live, live
+        if previous is not None:
+            previous.stop()
+        live.start()
+
+    def _quieted(self, root: Path) -> AbstractContextManager[None]:
+        """Pendant un rangement dans le dossier suivi (ou autour) : un seul changement à la fin."""
+        live = self._live
+        if live is None or not _overlap(root, live.root):
+            return nullcontext()
+        return live.quiet()
 
     # ------------------------------------------------- retoucher le plan
 
@@ -521,6 +591,11 @@ class Service:
             return require_sandbox(path)
         except UnsafePathError as error:
             raise ServiceError(SANDBOX_ONLY) from error
+
+
+def _overlap(a: Path, b: Path) -> bool:
+    """Vrai si l'un des dossiers contient l'autre (ou si c'est le même)."""
+    return a == b or a.is_relative_to(b) or b.is_relative_to(a)
 
 
 def _load_plan(root: Path) -> plan_mod.Plan:

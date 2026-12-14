@@ -20,6 +20,43 @@
   </header>
 
   <main>
+    <!-- ---- espace de travail : la carte « Mon classeur » (static/workspace.js) -->
+    <section class="card workspace" id="workspace" aria-labelledby="ws-title">
+      <div class="ws-head">
+        <h2 id="ws-title">Mon classeur <span id="ws-name" class="ws-name"></span></h2>
+        <span id="ws-state" class="pill" role="status"></span>
+      </div>
+      <div id="ws-ask">
+        <p class="note ws-lead">Choisis ton dossier rangé : classeur le suit en direct, tant que l'appli est ouverte. Noms des dossiers, fichiers arrivés, remplacés ou déplacés : tout s'affiche ici.</p>
+        <form id="ws-form" class="row">
+          <input id="ws-folder" type="text" placeholder="Chemin de ton dossier rangé" autocomplete="off" spellcheck="false" aria-label="Chemin du dossier à suivre">
+          <button id="ws-browse" type="button" class="secondary" hidden>Parcourir…</button>
+          <button id="ws-follow" type="submit" class="primary">Suivre</button>
+          <button id="ws-cancel" type="button" class="link" hidden>Annuler</button>
+        </form>
+      </div>
+      <div id="ws-body" hidden>
+        <p id="ws-summary" class="summary"></p>
+        <p id="ws-problem" class="error" role="alert" hidden></p>
+        <div class="toolbar ws-toolbar">
+          <div class="views" role="group" aria-label="Affichage de mon classeur">
+            <button type="button" class="view" data-view="list" aria-pressed="true">Liste</button>
+            <button type="button" class="view" data-view="graph" aria-pressed="false">Arbre</button>
+          </div>
+          <button id="ws-change" type="button" class="secondary small">Changer de dossier…</button>
+          <button id="ws-forget" type="button" class="link small">Ne plus suivre</button>
+        </div>
+        <div class="ws-layout">
+          <div id="ws-tree" class="tree ws-tree"></div>
+          <section class="ws-journal" aria-labelledby="ws-journal-title">
+            <h3 id="ws-journal-title">Changements</h3>
+            <p id="ws-changes-empty" class="hint">Rien n'a bougé depuis que classeur suit ce dossier.</p>
+            <ol id="ws-changes" class="ws-changes"></ol>
+          </section>
+        </div>
+      </div>
+    </section>
+
     <section class="card" aria-labelledby="choose-title">
       <h2 id="choose-title">Dossier à ranger</h2>
       <form id="analyse-form" class="choose">

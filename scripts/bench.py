@@ -23,6 +23,7 @@ from typing import Any
 
 from classeur import embed, organize, pipeline, sandbox
 from classeur import scan as scan_mod
+from classeur.workspace import Workspace
 
 DOCUMENTS = (".pdf", ".docx", ".xlsx", ".pptx", ".txt", ".md", ".jpg", ".png", "")
 
@@ -86,6 +87,11 @@ def _tree(base: Path, count: int, results: dict[str, Any]) -> None:
     _timed(results, f"arbre : parcours ({count} fichiers)", lambda: scan_mod.walk(root))
     _timed(results, "arbre : lecture à froid", lambda: scan_mod.scan(root, runner, backend))
     _timed(results, "arbre : relecture (rien n'a changé)", lambda: scan_mod.scan(root, runner, backend))
+    workspace = Workspace(root)
+    _timed(results, "arbre : espace de travail, premier suivi", workspace.check)
+    _timed(results, "arbre : espace de travail, revérification", workspace.check)
+    (root / "a00" / "b00").rename(root / "a00" / "b00 renommé")
+    _timed(results, "arbre : espace de travail, dossier renommé", workspace.check)
 
 
 def _grouping(records: list[scan_mod.Record], count: int, results: dict[str, Any]) -> None:

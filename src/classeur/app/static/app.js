@@ -4,6 +4,7 @@ import { initAgent, syncAgent } from "./agent.js";
 import { initEditing, updateToolbar } from "./edit.js";
 import { initPreview, syncPreview } from "./preview.js";
 import { renderTree, resetTree } from "./tree.js";
+import { initWorkspace, suggestFollow, syncWorkspace } from "./workspace.js";
 
 const POLL_MS = 400;
 const LICENCE_LEAD = "Voir et retoucher le plan est gratuit. Pour l'aperçu net, renommer et appliquer les rangements, colle la clé reçue par courriel après l'achat.";
@@ -74,6 +75,7 @@ function render(status) {
     syncAgent(status);
   }
 
+  syncWorkspace(status);
   if (job.state === "error" && job.error) showMessage(job.error, "error");
 }
 
@@ -169,6 +171,7 @@ $("confirm-form").addEventListener("submit", (event) => {
     const report = await api("/api/apply", { folder: folder() });
     const skipped = report.skipped.length ? ` ${report.skipped.length} ignoré(s) : ${report.skipped.join(" ; ")}` : "";
     showMessage(`${report.moved} fichiers rangés.${skipped} Tu peux tout remettre en place avec « Annuler le dernier rangement ».`);
+    suggestFollow(folder());
     await refresh();
   });
 });
@@ -260,6 +263,7 @@ $("licence-form").addEventListener("submit", async (event) => {
 initEditing({ getStatus: () => ui.status, render, openLicence });
 initPreview({ openLicence });
 initAgent({ render, openLicence });
+initWorkspace({ refresh, render });
 
 if (!TOKEN) {
   showMessage("Ouvre classeur depuis l'application : cette adresse n'a pas de jeton.", "error");

@@ -37,12 +37,14 @@ def main(argv: list[str] | None = None) -> None:
         os.environ.setdefault(name, value)
     service = Service(app_dir())
     threading.Thread(target=service.revalidate_licence, name="classeur-licence", daemon=True).start()
+    threading.Thread(target=service.start_workspace, name="classeur-espace-reprise", daemon=True).start()
     local = server_mod.start(service, port=args.port)
     try:
         if args.navigateur or not _run_in_window(service, local.url):
             _run_in_browser(local.url, open_it=not args.sans_ouvrir)
     finally:
         local.stop()
+        service.close()
 
 
 def _setup_logging() -> None:
