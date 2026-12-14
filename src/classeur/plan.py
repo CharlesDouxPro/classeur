@@ -20,7 +20,14 @@ from datetime import datetime
 from pathlib import Path
 
 from classeur.organize import Placement
-from classeur.safety import STATE_DIR, ensure_inside, require_folder, require_sandbox, state_dir
+from classeur.safety import (
+    STATE_DIR,
+    ensure_inside,
+    require_app_sandbox,
+    require_folder,
+    require_sandbox,
+    state_dir,
+)
 from classeur.scan import Record, sha256_of
 
 
@@ -79,13 +86,18 @@ def build(root: Path, records: list[Record], placements: list[Placement]) -> Pla
     return Plan(root=str(root), created_at=datetime.now().isoformat(timespec="seconds"), moves=moves)
 
 
-def _guard(root: Path, real_folder: bool) -> Path:
-    """Bac à sable seulement, sauf si l'appelant autorise un vrai dossier (l'appli, après confirmation)."""
+def _guard(root: Path, real_folder: bool, demo: Path | None = None) -> Path:
+    """Bac à sable seulement, sauf si l'appelant autorise un vrai dossier (l'appli, après confirmation).
+
+    *demo* : le bac de démonstration de l'appli, accepté à cet endroit exact même dans un dossier système.
+    """
+    if demo is not None and Path(root).expanduser().resolve() == Path(demo).expanduser().resolve():
+        return require_app_sandbox(root, demo)
     return require_folder(root) if real_folder else require_sandbox(root)
 
 
-def apply(root: Path, plan: Plan, *, real_folder: bool = False) -> ApplyReport:
-    root = _guard(root, real_folder)
+def apply(root: Path, plan: Plan, *, real_folder: bool = False, demo: Path | None = None) -> ApplyReport:
+    root = _guard(root, real_folder, demo)
     if Path(plan.root) != root:
         raise ValueError(f"Ce plan a été fait pour {plan.root}, pas pour {root}.")
 
@@ -145,9 +157,9 @@ def apply(root: Path, plan: Plan, *, real_folder: bool = False) -> ApplyReport:
     return ApplyReport(len(checked), skipped, journal_path)
 
 
-def undo(root: Path, *, real_folder: bool = False) -> tuple[int, Path | None]:
+def undo(root: Path, *, real_folder: bool = False, demo: Path | None = None) -> tuple[int, Path | None]:
     """Annule le dernier rangement appliqué. Rend (fichiers remis en place, journal)."""
-    root = _guard(root, real_folder)
+    root = _guard(root, real_folder, demo)
     journals = sorted((root / STATE_DIR).glob("journal-*.jsonl"))
     if not journals:
         return 0, None

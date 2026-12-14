@@ -22,7 +22,12 @@ from classeur import plan as plan_mod
 from classeur import sandbox as sandbox_mod
 from classeur.app import licence as licence_mod
 from classeur.organize import Placement
-from classeur.safety import UnsafePathError, require_folder, require_sandbox
+from classeur.safety import (
+    UnsafePathError,
+    require_app_sandbox,
+    require_folder,
+    require_sandbox,
+)
 from classeur.scan import Record
 from classeur.scan import scan as scan_root
 
@@ -85,6 +90,7 @@ class Service:
         models: bool | None = None,
     ) -> None:
         self.directory = directory
+        self._demo = directory / DEMO_FOLDER
         if real_folders is None:
             real_folders = os.environ.get(SANDBOX_ONLY_ENV, "").strip() != "1"
         self.real_folders = real_folders
@@ -209,7 +215,7 @@ class Service:
         try:
             the_plan = _load_plan(root)
             after = Job(state="error", error=APPLY_STOPPED.format(error="arrêt inattendu"))
-            report = plan_mod.apply(root, the_plan, real_folder=self.real_folders)
+            report = plan_mod.apply(root, the_plan, real_folder=self.real_folders, demo=self._demo)
             after = Job()  # le plan est consommé : une nouvelle analyse repart de zéro
         except (OSError, ValueError) as error:
             logger.exception("Rangement de %s interrompu", root)
@@ -223,7 +229,7 @@ class Service:
         root = self._folder(folder)
         after = self._claim("Annulation en cours")
         try:
-            restored, journal = plan_mod.undo(root, real_folder=self.real_folders)
+            restored, journal = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
             if journal is None:
                 raise ServiceError("Rien à annuler dans ce dossier.")
             after = Job()
@@ -254,7 +260,7 @@ class Service:
 
     def create_demo(self) -> dict[str, Any]:
         try:
-            root = sandbox_mod.create(self.directory / DEMO_FOLDER, force=True)
+            root = sandbox_mod.create(self._demo, force=True)
         except UnsafePathError as error:
             raise ServiceError(str(error)) from error
         count = sum(1 for p in root.rglob("*") if p.is_file() and p.name != ".classeur-sandbox")
@@ -272,6 +278,11 @@ class Service:
         path = Path(folder).expanduser()
         if not path.is_dir():
             raise ServiceError(f"Ce dossier n'existe pas : {path}")
+        if path.resolve() == self._demo.resolve():
+            try:
+                return require_app_sandbox(path, self._demo)
+            except UnsafePathError as error:
+                raise ServiceError(str(error)) from error
         if self.real_folders:
             try:
                 return require_folder(path)

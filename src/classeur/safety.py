@@ -90,6 +90,21 @@ def require_sandbox(root: Path) -> Path:
     return root
 
 
+def require_app_sandbox(root: Path, expected: Path) -> Path:
+    """Le bac de démonstration de l'appli, à l'endroit exact où elle l'a créé, ou une erreur.
+
+    L'appli installée garde ses données sous ~/Library, APPDATA ou ~/.local, que `require_folder`
+    refuse à raison : seul ce bac à sable-là, marqué et sans lien symbolique, y est accepté.
+    """
+    root = Path(root).expanduser()
+    if root.is_symlink() or not root.is_dir():
+        raise UnsafePathError(f"{root} n'est pas le bac de démonstration de classeur : refusé.")
+    root = root.resolve(strict=True)
+    if root != Path(expected).expanduser().resolve() or not (root / MARKER).is_file():
+        raise UnsafePathError(f"{root} n'est pas le bac de démonstration de classeur : refusé.")
+    return root
+
+
 def ensure_inside(root: Path, path: Path) -> Path:
     """*path* résolu, s'il est bien dans *root* (et pas dans son état interne)."""
     resolved = Path(path).resolve(strict=False)

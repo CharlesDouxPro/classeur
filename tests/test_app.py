@@ -11,8 +11,9 @@ from typing import Any
 
 import pytest
 
-from classeur import pipeline
+from classeur import pipeline, safety
 from classeur import plan as plan_mod
+from classeur import sandbox as sandbox_mod
 from classeur.app import licence, server
 from classeur.app.service import Service, ServiceError, app_dir
 
@@ -212,6 +213,39 @@ def test_demo_sandbox_lives_in_the_app_folder(service: Service) -> None:
     assert demo["files"] > 10
     again = service.create_demo()
     assert again["folder"] == demo["folder"]
+
+
+def test_the_demo_works_where_the_installed_app_keeps_its_data(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    # L'appli installée range ses données sous ~/Library (Mac), APPDATA (Windows) ou ~/.local (Linux),
+    # des dossiers que require_folder refuse à raison : le bac de démonstration doit marcher quand même.
+    system = tmp_path / "Library"
+    monkeypatch.setattr(safety, "_system_dirs", lambda: [system])
+    service = Service(
+        system / "classeur", vendor=licence.Vendor(), checkout_url="", background=False, real_folders=True
+    )
+    licence.activate(service.directory, licence.DEMO_KEY, licence.Vendor())
+
+    demo = service.create_demo()["folder"]
+    analysed = service.start_analysis(demo)
+    applied = service.apply(demo)
+    restored = service.undo(demo)
+
+    assert analysed["job"]["state"] == "done"
+    assert applied["moved"] > 0 and restored["restored"] == applied["moved"]
+
+
+def test_only_the_demo_itself_is_accepted_in_the_app_folder(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    system = tmp_path / "Library"
+    monkeypatch.setattr(safety, "_system_dirs", lambda: [system])
+    service = Service(
+        system / "classeur", vendor=licence.Vendor(), checkout_url="", background=False, real_folders=True
+    )
+    other = sandbox_mod.create(system / "classeur" / "autre-bac")
+    (system / "classeur" / "lien").symlink_to(other)
+
+    for folder in (other, system / "classeur" / "lien", system / "classeur"):
+        with pytest.raises(ServiceError, match="refusé"):
+            service.start_analysis(str(folder))
 
 
 def test_nothing_else_runs_while_a_rangement_is_moving_files(
