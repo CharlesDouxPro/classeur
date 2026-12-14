@@ -1,0 +1,84 @@
+[project]
+name = "classeur"
+version = "0.1.0"
+description = "Range les fichiers d'un dossier par sens, entièrement en local."
+readme = "README.md"
+license = "FSL-1.1-ALv2"  # Functional Source License ; chaque version passe sous Apache 2.0 après deux ans
+license-files = ["LICENSE"]
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "typer>=0.12",
+    "rich>=13",
+    "pydantic>=2.7",
+    "numpy>=1.26",
+    "scikit-learn>=1.5",
+    "pypdfium2>=4.30",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
+    "python-pptx>=1.0",
+    "pillow>=10.4",
+    "fpdf2>=2.7",
+    # OCR : Apple Vision sur Mac, RapidOCR (ONNX, modèles livrés dans le paquet) ailleurs
+    "pyobjc-framework-Vision>=10.3; sys_platform == 'darwin'",
+    "rapidocr>=3.4; sys_platform != 'darwin'",
+    "onnxruntime>=1.20; sys_platform != 'darwin'",
+    "pi-heif>=1.4.0",
+]
+
+[project.optional-dependencies]
+# Modèles locaux : SLM (MLX sur Mac Apple Silicon, llama.cpp ailleurs), embeddings
+# multilingues, GLiNER (entités).
+models = [
+    "mlx-lm>=0.20; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "llama-cpp-python>=0.3.16; sys_platform != 'darwin' or platform_machine != 'arm64'",
+    "huggingface-hub>=0.24",
+    "sentence-transformers>=3.0",
+    # Déclaré pour choisir sa source : sur Linux, la version PyPI tire ~4 Go de bibliothèques
+    # NVIDIA (CUDA) inutiles ici, tout tourne sur le processeur
+    "torch>=2.4",
+    # Même version que hudex-data : 2.2 ne charge plus gliner2.5-multi-v1 (architecture « boundary »)
+    "gliner2[local]==2.1.0",
+]
+
+# Les moteurs d'ailleurs (RapidOCR, llama.cpp) sur un Mac, pour les comparer ou les tester.
+portable = [
+    "rapidocr>=3.4",
+    "onnxruntime>=1.20",
+    "llama-cpp-python>=0.3.16",
+]
+app = [
+    "pywebview>=5",
+]
+
+[project.scripts]
+classeur = "classeur.cli:app"
+classeur-app = "classeur.app.window:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/classeur"]
+
+# llama-cpp-python n'est publié sur PyPI qu'en sources (à compiler) : son index officiel
+# fournit des paquets prêts pour Windows, Linux et Mac Apple Silicon (processeur).
+[[tool.uv.index]]
+name = "llama-cpp-cpu"
+url = "https://abetlen.github.io/llama-cpp-python/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[tool.uv.sources]
+llama-cpp-python = { index = "llama-cpp-cpu" }
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>classeur</title>
+  <link rel="stylesheet" href="app.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <div>
+        <h1>classeur</h1>
+        <p>Range tes fichiers par sens, sans qu'ils quittent ton ordinateur.</p>
+      </div>
+    </div>
+    <button id="licence-badge" class="badge" type="button">Version d'essai</button>
+  </header>
+
+  <main>
+    <section class="card" aria-labelledby="choose-title">
+      <h2 id="choose-title">Dossier à ranger</h2>
+      <form id="analyse-form" class="choose">
+        <div class="row">
+          <input id="folder" type="text" placeholder="Chemin du dossier" autocomplete="off" spellcheck="false" aria-label="Chemin du dossier">
+          <button id="browse" type="button" class="secondary" hidden>Parcourir…</button>
+          <button id="analyse" type="submit" class="primary">Analyser</button>
+        </div>
+        <label class="toggle" id="models-label" hidden>
+          <input type="checkbox" id="models">
+          <span>Utiliser les modèles locaux</span>
+          <span class="hint" id="models-hint">plus lent, de meilleurs noms</span>
+        </label>
+      </form>
+      <p class="note">
+        <span id="folder-note">Rien ne bouge avant ta confirmation, et tout s'annule. Pour essayer sans risque :</span>
+        <button type="button" class="link" id="demo">Créer un bac de démonstration</button>
+      </p>
+    </section>
+
+    <section class="card progress" id="progress" hidden aria-live="polite">
+      <div class="bar"><span></span></div>
+      <p class="phase" id="phase"></p>
+      <p class="current" id="current"></p>
+    </section>
+
+    <section class="card" id="result" hidden aria-labelledby="result-title">
+      <div class="result-head">
+        <h2 id="result-title">Rangement proposé</h2>
+        <p id="summary" class="summary"></p>
+      </div>
+      <p class="free">Rien n'a encore bougé. Voir le plan est gratuit.</p>
+      <div id="tree" class="tree"></div>
+      <details id="left" class="left" hidden>
+        <summary></summary>
+        <ul></ul>
+      </details>
+    </section>
+
+    <div id="message" class="message" role="status" aria-live="polite" hidden></div>
+  </main>
+
+  <footer class="actions">
+    <button id="undo" type="button" class="secondary">Annuler le dernier rangement</button>
+    <button id="apply" type="button" class="primary" disabled>Appliquer le rangement</button>
+  </footer>
+
+  <dialog id="licence-dialog" aria-labelledby="licence-title">
+    <form id="licence-form">
+      <h2 id="licence-title">Activer classeur</h2>
+      <p>Voir le plan est gratuit. Pour appliquer les rangements, colle la clé reçue par courriel après l'achat.</p>
+      <input id="licence-key" type="text" placeholder="Ta clé de licence" autocomplete="off" spellcheck="false" aria-label="Clé de licence">
+      <p class="error" id="licence-error" hidden></p>
+      <p class="note" id="licence-note"></p>
+      <div class="row end">
+        <button type="button" class="link" id="buy" hidden>Acheter une licence</button>
+        <button type="button" class="secondary" id="licence-cancel">Plus tard</button>
+        <button type="submit" class="primary" id="licence-submit">Activer</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="confirm-dialog" aria-labelledby="confirm-title">
+    <form id="confirm-form">
+      <h2 id="confirm-title">Appliquer le rangement ?</h2>
+      <p id="confirm-text"></p>
+      <p class="note">Un journal garde chaque déplacement : « Annuler le dernier rangement » remet tout en place.</p>
+      <div class="row end">
+        <button type="button" class="secondary" id="confirm-cancel">Pas maintenant</button>
+        <button type="submit" class="primary">Ranger</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

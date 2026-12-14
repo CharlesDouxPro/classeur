@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# Le bac à sable se régénère avec `classeur sandbox create --force`
+sandbox/
+# Copies de vrais fichiers (`sandbox import`) : jamais dans git
+sandbox-reel/
+
+# Construction de l'appli installable (packaging/build.py)
+build/
+dist/
+.venv-build/
