@@ -1,4 +1,5 @@
-# cargo about generate --all-features about.hbs -o THIRD-PARTY.txt : les licences des crates compilées dans le module.
+# cargo about generate --all-features about.hbs | tr -d '\r' > THIRD-PARTY.txt : les licences des crates
+# compilées dans le module (certaines ont des fins de ligne CRLF : le fichier gardé est en LF).
 # Le fichier produit part dans la roue (license-files), et de là dans les mentions de l'appli.
 accepted = ["MIT", "Apache-2.0", "Unicode-3.0"]
 ignore-build-dependencies = true

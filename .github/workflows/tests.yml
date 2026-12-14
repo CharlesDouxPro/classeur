@@ -29,8 +29,8 @@ jobs:
       - run: cargo test
       - name: Licences et provenance des crates (deny.toml)
         run: cargo deny check
-      - name: THIRD-PARTY.txt à jour (cargo about, about.toml)
-        run: cargo about generate --all-features about.hbs | diff -u THIRD-PARTY.txt -
+      - name: THIRD-PARTY.txt à jour (cargo about, about.toml ; fins de ligne en LF)
+        run: cargo about generate --all-features about.hbs | tr -d '\r' | diff -u THIRD-PARTY.txt -
 
   tests:
     strategy:
