@@ -136,7 +136,7 @@ class LiveWorkspace:
             state, error = "ready", None
         except WorkspaceMissing as missing:
             state, error = "missing", str(missing)
-        except Exception as failure:  # noqa: BLE001 (le fil de surveillance ne doit jamais mourir)
+        except Exception as failure:  # le fil de surveillance ne doit jamais mourir
             logger.exception("Vérification de l'espace de travail %s échouée", self.root)
             state, error = "error", f"La vérification a échoué : {failure}"
         with self._lock:
