@@ -140,7 +140,8 @@ def apply(
         raise typer.Exit(1) from e
     if not yes and not typer.confirm(f"Déplacer {len(the_plan.moves)} fichiers dans {root} ?"):
         raise typer.Exit(0)
-    report = plan_mod.apply(root, the_plan)
+    run = plan_mod.import_files if the_plan.source else plan_mod.apply  # arrivants d'un autre dossier
+    report = run(root, the_plan)
     console.print(f"{report.moved} fichiers rangés.")
     for line in report.skipped:
         console.print(f"  [yellow]ignoré[/yellow] {line}")

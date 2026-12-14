@@ -69,6 +69,15 @@ APPLY_STOPPED = (
     "avec « Annuler le dernier rangement »."
 )
 NOT_FOLLOWING = "Suis d'abord un dossier : « Suivre ce dossier »."
+NOTHING_TO_ADD = "Rien à faire entrer : ce dossier ne contient aucun fichier que classeur sait ranger."
+RECOVERED = (
+    "Le dernier rangement de « {name} » s'était arrêté en route (appli fermée ou ordinateur éteint) : "
+    "classeur a tout remis comme avant ({count} fichier(s))."
+)
+RECOVERY_FAILED = (
+    "Le dernier rangement de « {name} » s'était arrêté en route, et classeur n'a pas pu tout remettre "
+    "en place ({error}). Analyse ce dossier puis clique sur « Annuler le dernier rangement »."
+)
 UNDO_STOPPED = "L'annulation s'est arrêtée en route ({error}). Relance « Annuler le dernier rangement »."
 
 
@@ -139,6 +148,7 @@ class Service:
         self._agent = agent or AgentDesk(directory, background=background)
         self._live: LiveWorkspace | None = None
         self._following = threading.Lock()  # suivre, ne plus suivre : une demande à la fois
+        self._notice: str | None = None  # à dire une fois dans la fenêtre (rangement repris au lancement)
 
     # ----------------------------------------------------------------- état
 
@@ -162,6 +172,7 @@ class Service:
             "models": self.models,
             "real_folders": self.real_folders,
             "workspace": self._live.status() if self._live else None,
+            "notice": self._notice,
         }
 
     def revalidate_licence(self) -> None:
@@ -174,27 +185,50 @@ class Service:
         root = self._folder(folder)
         if use_models and not self.models:
             raise ServiceError("Les modèles locaux ne sont pas installés : `uv sync --extra models`.")
+        return self._launch(root, "Lecture des fichiers", lambda: self._run_pipeline(root, use_models))
+
+    def start_import(self, folder: str) -> dict[str, Any]:
+        """« Ajouter un dossier… » : prépare l'entrée de ses fichiers dans le classeur suivi.
+
+        Rien ne bouge : le plan s'affiche et se retouche comme après une analyse ; « Appliquer »
+        (avec la licence) fait entrer les fichiers, et « Annuler le dernier rangement » les remet.
+        """
+        live = self._live
+        if live is None:
+            raise ServiceError(NOT_FOLLOWING)
+        root = self._folder(str(live.root))
+        source = self._folder(folder)
+        try:
+            plan_mod.check_arrivals_folder(source, root)
+        except (OSError, ValueError) as error:
+            raise ServiceError(str(error)) from error
+        return self._launch(root, "Lecture de ton classeur", lambda: self._run_import(root, source))
+
+    def _launch(self, root: Path, phase: str, work: Callable[[], dict[str, Any]]) -> dict[str, Any]:
+        """Lance *work* (analyse, arrivants) en tâche de fond ; son résultat devient le plan affiché."""
         with self._lock:
             self._refuse_if_busy()
-            self._job = Job(state="running", phase="Lecture des fichiers")
+            self._job = Job(state="running", phase=phase)
             self._root = root
             self._editing = None
         if not self._background:
-            self._analyse(root, use_models)
+            self._finish(root, work)
             return self.status()
         try:
-            threading.Thread(target=self._analyse, args=(root, use_models), daemon=True).start()
+            threading.Thread(target=self._finish, args=(root, work), daemon=True).start()
         except RuntimeError as error:
             self._set_job(Job(state="error", error="Impossible de lancer l'analyse. Relance l'application."))
             raise ServiceError("Impossible de lancer l'analyse. Relance l'application.") from error
         return self.status()
 
-    def _analyse(self, root: Path, use_models: bool) -> None:
+    def _finish(self, root: Path, work: Callable[[], dict[str, Any]]) -> None:
         # Quoi qu'il arrive, l'analyse finit dans un état terminal : l'appli ne reste jamais bloquée
         outcome: dict[str, Any] = {"state": "error", "error": "L'analyse s'est arrêtée."}
         try:
-            result = self._run_pipeline(root, use_models)
+            result = work()
             outcome = {"state": "done", "phase": "Plan prêt", "current": "", "result": result}
+        except ServiceError as refused:
+            outcome = {"state": "error", "error": str(refused)}
         except Exception as error:  # montré dans la fenêtre ; le détail part dans le journal
             logger.exception("Analyse de %s échouée", root)
             outcome = {"state": "error", "error": f"L'analyse a échoué : {error}"}
@@ -203,12 +237,8 @@ class Service:
 
     def _run_pipeline(self, root: Path, use_models: bool) -> dict[str, Any]:
         runner, backend = pipeline.fiche_runner("llm" if use_models else "heuristic")
-
-        def understand_with_phase(records: list[Record]) -> list[dict[str, Any]]:
-            self._update(phase="Fiches : type, date, organismes", current="")
-            return runner(records)
-
-        records, ignored = scan_root(root, understand=understand_with_phase, backend_name=backend, progress=self._reading)
+        understand = self._with_phase(runner)
+        records, ignored = scan_root(root, understand=understand, backend_name=backend, progress=self._reading)
         self._update(phase="Regroupement et nommage", current="")
         placements, the_plan = pipeline.propose(
             root,
@@ -223,6 +253,31 @@ class Service:
         with self._lock:
             self._editing = editing
         return _result(editing)
+
+    def _run_import(self, root: Path, source: Path) -> dict[str, Any]:
+        runner, backend = pipeline.fiche_runner("heuristic")
+        understand = self._with_phase(runner)
+        present, _ = scan_root(root, understand=understand, backend_name=backend, progress=self._reading)
+        self._update(phase="Lecture des fichiers ajoutés", current="", read=0)
+        arrivals, ignored = scan_root(source, understand=understand, backend_name=backend, progress=self._reading)
+        if not arrivals:
+            raise ServiceError(NOTHING_TO_ADD)
+        self._update(phase="Placement avec tes dossiers", current="")
+        placements = pipeline.place_arrivals(present, arrivals)
+        draft = draft_mod.from_import(root, source, present, arrivals, placements)
+        draft_mod.to_plan(draft).save(root)
+        left = tuple(sorted(path.relative_to(source).as_posix() for path in ignored))
+        editing = Editing(root, draft, draft, (), (*present, *arrivals), left)
+        with self._lock:
+            self._editing = editing
+        return _result(editing)
+
+    def _with_phase(self, runner: pipeline.Understand) -> pipeline.Understand:
+        def understand_with_phase(records: list[Record]) -> list[dict[str, Any]]:
+            self._update(phase="Fiches : type, date, organismes", current="")
+            return runner(records)
+
+        return understand_with_phase
 
     def _reading(self, relative: str) -> None:
         with self._lock:
@@ -262,12 +317,13 @@ class Service:
         try:
             the_plan = _load_plan(root)
             after = Job(state="error", error=APPLY_STOPPED.format(error="arrêt inattendu"))
+            run = plan_mod.import_files if the_plan.source else plan_mod.apply  # arrivants d'un autre dossier
             with self._quieted(root):
-                report = plan_mod.apply(root, the_plan, real_folder=self.real_folders, demo=self._demo)
+                report = run(root, the_plan, real_folder=self.real_folders, demo=self._demo)
             after = Job()  # le plan est consommé : une nouvelle analyse repart de zéro
             with self._lock:
                 self._editing = None
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, UnsafePathError) as error:
             logger.exception("Rangement de %s interrompu", root)
             after = Job(state="error", error=APPLY_STOPPED.format(error=error))
             raise ServiceError(after.error) from error
@@ -284,7 +340,7 @@ class Service:
             if journal is None:
                 raise ServiceError("Rien à annuler dans ce dossier.")
             after = Job()
-        except (OSError, ValueError) as error:
+        except (OSError, ValueError, UnsafePathError) as error:
             logger.exception("Annulation dans %s interrompue", root)
             after = Job(state="error", error=UNDO_STOPPED.format(error=error))
             raise ServiceError(after.error) from error
@@ -308,9 +364,29 @@ class Service:
         except ServiceError as refused:
             logger.warning("Espace de travail %s plus suivi : %s", saved, refused)
             return
+        if path.exists():
+            self._recover(root)
         with self._following:
             if self._live is None:  # choisi entre-temps dans la fenêtre : ce choix l'emporte
                 self._watch(root)
+
+    def _recover(self, root: Path) -> None:
+        """Un rangement arrêté en route (appli tuée, ordinateur éteint) est défait : tout revient comme avant."""
+        if plan_mod.unfinished(root) is None:
+            return
+        try:
+            after = self._claim("Reprise du dernier rangement")
+        except ServiceError:
+            return  # une action est déjà en cours : le journal attend le prochain lancement
+        try:
+            restored, _ = plan_mod.undo(root, real_folder=self.real_folders, demo=self._demo)
+            self._notice = RECOVERED.format(name=root.name, count=restored)
+            logger.warning("Rangement inachevé de %s défait (%d fichiers)", root, restored)
+        except (OSError, ValueError, UnsafePathError) as error:
+            logger.exception("Rangement inachevé de %s impossible à défaire", root)
+            self._notice = RECOVERY_FAILED.format(name=root.name, error=error)
+        finally:
+            self._set_job(after)
 
     def follow(self, folder: str) -> dict[str, Any]:
         """Suit *folder* : l'appli le revérifie dès qu'il change, et s'ouvre dessus la fois suivante."""
@@ -442,8 +518,9 @@ class Service:
         if type(file_id) is not int or not 0 <= file_id < len(editing.draft.entries):
             raise ServiceError(UNKNOWN_FILE)
         entry = editing.draft.entries[file_id]
+        home = Path(editing.draft.source) if entry.arriving else editing.root
         try:
-            path = ensure_inside(editing.root, editing.root / entry.src)
+            path = ensure_inside(home, home / entry.src)
         except UnsafePathError as error:
             raise ServiceError(str(error)) from error
         if not path.is_file():

@@ -43,8 +43,18 @@
             <button type="button" class="view" data-view="list" aria-pressed="true">Liste</button>
             <button type="button" class="view" data-view="graph" aria-pressed="false">Arbre</button>
           </div>
+          <button id="ws-add" type="button" class="primary small">Ajouter un dossier…</button>
           <button id="ws-change" type="button" class="secondary small">Changer de dossier…</button>
           <button id="ws-forget" type="button" class="link small">Ne plus suivre</button>
+        </div>
+        <div id="ws-add-box" class="ws-add" hidden>
+          <p class="hint">Ses fichiers rejoignent leurs semblables dans ton classeur. Rien ne bouge avant ta confirmation, et tout s'annule.</p>
+          <form id="ws-add-form" class="row">
+            <input id="ws-add-folder" type="text" placeholder="Dossier à faire entrer (Téléchargements, scans…)" autocomplete="off" spellcheck="false" aria-label="Chemin du dossier à faire entrer">
+            <button id="ws-add-browse" type="button" class="secondary" hidden>Parcourir…</button>
+            <button id="ws-add-go" type="submit" class="primary">Préparer</button>
+            <button id="ws-add-cancel" type="button" class="link">Annuler</button>
+          </form>
         </div>
         <div class="ws-layout">
           <div id="ws-tree" class="tree ws-tree"></div>

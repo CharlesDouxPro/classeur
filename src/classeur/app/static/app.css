@@ -591,3 +591,11 @@ body.dragging .dropzone { border-color: var(--accent); }
 .ws-changes .when { color: var(--muted); font-variant-numeric: tabular-nums; }
 .ws-changes .what { overflow-wrap: anywhere; }
 .ws-changes .offline { grid-column: 2; color: var(--muted); font-size: 12px; font-style: italic; }
+
+/* ---- « Ajouter un dossier… » : arrivants et dossiers déjà rangés */
+.ws-add { margin: 0 0 12px; padding: 12px; border-radius: 10px; background: var(--soft); }
+.ws-add .hint { margin: 0 0 8px; }
+.already { color: var(--muted); font-weight: 400; font-size: 12.5px; white-space: nowrap; }
+.gfolder .already { flex: none; }
+.gfolder .count + .already { margin-left: 6px; }
+.tree .why { color: var(--muted); font-size: 12.5px; font-style: italic; flex-basis: 100%; padding-left: 24px; }

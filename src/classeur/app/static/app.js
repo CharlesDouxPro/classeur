@@ -13,6 +13,7 @@ const ui = {
   status: null,
   shownResult: null,
   pollTimer: null,
+  notice: null,
 };
 
 async function act(button, action) {
@@ -52,7 +53,8 @@ function render(status) {
   $("demo").disabled = running;
   $("undo").disabled = running;
   $("apply").disabled = running || job.state !== "done";
-  $("apply").textContent = status.licensed ? "Appliquer le rangement" : "Appliquer le rangement 🔒";
+  const applyLabel = job.result?.arrivals ? "Ranger les arrivants" : "Appliquer le rangement";
+  $("apply").textContent = status.licensed ? applyLabel : `${applyLabel} 🔒`;
 
   $("progress").hidden = !running;
   if (running) {
@@ -77,15 +79,26 @@ function render(status) {
 
   syncWorkspace(status);
   if (job.state === "error" && job.error) showMessage(job.error, "error");
+  if (status.notice && status.notice !== ui.notice) {
+    ui.notice = status.notice;
+    showMessage(status.notice);
+  }
 }
 
 function renderResult(result) {
   const folders = result.folders;
-  const parts = [
-    plural(result.files, "fichier"),
-    plural(result.moves, "déplacement"),
-    `${folders} dossier${folders > 1 ? "s" : ""} principa${folders > 1 ? "ux" : "l"}`,
-  ];
+  const arrivals = result.arrivals;
+  $("result-title").textContent = arrivals ? `Arrivants de « ${arrivals.source} »` : "Rangement proposé";
+  const parts = arrivals
+    ? [
+        `${plural(result.moves, "fichier")} entre${result.moves > 1 ? "nt" : ""} dans « ${result.root} »`,
+        `${plural(arrivals.present, "fichier")} déjà rangé${arrivals.present > 1 ? "s" : ""}, qui ne bouge${arrivals.present > 1 ? "nt" : ""} pas`,
+      ]
+    : [
+        plural(result.files, "fichier"),
+        plural(result.moves, "déplacement"),
+        `${folders} dossier${folders > 1 ? "s" : ""} principa${folders > 1 ? "ux" : "l"}`,
+      ];
   $("summary").textContent = parts.join(" · ");
   renderTree(result);
 
@@ -126,6 +139,14 @@ function stopPolling() {
   ui.pollTimer = null;
 }
 
+/** « Ajouter un dossier… » : le plan des arrivants se prépare pour le classeur suivi, comme une analyse. */
+function prepare(status) {
+  $("folder").value = status.folder || "";
+  render(status);
+  startPolling();
+  $("progress").scrollIntoView({ behavior: "smooth", block: "center" });
+}
+
 // -------------------------------------------------------------- actions
 
 function folder() {
@@ -155,10 +176,11 @@ $("demo").addEventListener("click", () => act($("demo"), async () => {
 $("apply").addEventListener("click", () => {
   clearMessage();
   if (!ui.status.licensed) return openLicence();
-  const moves = ui.status.job.result.moves;
+  const { moves, arrivals } = ui.status.job.result;
   const real = ui.status.real_folders ? " Ce sont tes vrais fichiers." : "";
-  $("confirm-text").textContent =
-    `classeur va déplacer et renommer ${plural(moves, "fichier")} dans ${folder()}.${real}`;
+  $("confirm-text").textContent = arrivals
+    ? `classeur va faire entrer ${plural(moves, "fichier")} de « ${arrivals.source} » dans ${folder()}.${real}`
+    : `classeur va déplacer et renommer ${plural(moves, "fichier")} dans ${folder()}.${real}`;
   $("confirm-dialog").showModal();
 });
 
@@ -168,10 +190,12 @@ $("confirm-form").addEventListener("submit", (event) => {
   event.preventDefault();
   $("confirm-dialog").close();
   act($("apply"), async () => {
+    const arriving = Boolean(ui.status.job.result?.arrivals);
     const report = await api("/api/apply", { folder: folder() });
     const skipped = report.skipped.length ? ` ${report.skipped.length} ignoré(s) : ${report.skipped.join(" ; ")}` : "";
-    showMessage(`${report.moved} fichiers rangés.${skipped} Tu peux tout remettre en place avec « Annuler le dernier rangement ».`);
-    suggestFollow(folder());
+    const done = arriving ? `${report.moved} fichiers sont entrés dans ton classeur.` : `${report.moved} fichiers rangés.`;
+    showMessage(`${done}${skipped} Tu peux tout remettre en place avec « Annuler le dernier rangement ».`);
+    if (!arriving) suggestFollow(folder());
     await refresh();
   });
 });
@@ -263,7 +287,7 @@ $("licence-form").addEventListener("submit", async (event) => {
 initEditing({ getStatus: () => ui.status, render, openLicence });
 initPreview({ openLicence });
 initAgent({ render, openLicence });
-initWorkspace({ refresh, render });
+initWorkspace({ refresh, render, prepare });
 
 if (!TOKEN) {
   showMessage("Ouvre classeur depuis l'application : cette adresse n'a pas de jeton.", "error");

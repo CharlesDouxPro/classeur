@@ -119,6 +119,7 @@ def _routes(service: Service) -> dict[str, Route]:
         "/api/workspace": lambda b: service.follow(text(b, "folder")),
         "/api/workspace/tree": lambda b: service.workspace_tree(),
         "/api/workspace/forget": lambda b: service.unfollow(),
+        "/api/workspace/add": lambda b: service.start_import(text(b, "folder")),
         "/api/browse": lambda b: service.browse(),
     }
 

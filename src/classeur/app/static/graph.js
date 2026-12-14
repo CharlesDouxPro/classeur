@@ -3,7 +3,7 @@
 // attributs que la liste (data-id, data-folder, data-drop, data-row) : la sélection, le
 // glisser-déposer et le clavier de tree.js marchent tels quels.
 import { plural } from "./api.js";
-import { countFiles, fileNode, folderActions, folderNode, span } from "./dom.js";
+import { countFiles, countPinned, fileNode, folderLabel, folderNode, span } from "./dom.js";
 
 const ROW_PX = 32;
 const NODE_PX = { min: 84, max: 210 };
@@ -46,6 +46,7 @@ function contents(node, expanded) {
     path: child.path,
     label: child.name,
     count: countFiles(child),
+    already: countPinned(child),
     children: contents(child, expanded),
   }));
   if (node.files.length) {
@@ -129,7 +130,7 @@ function build(node) {
       const folder = folderNode("div", node.path);
       folder.classList.add("gfolder");
       folder.title = node.path;
-      folder.append(span("name", node.label), span("count", String(node.count)), folderActions());
+      folder.append(...folderLabel(node.label, node.count, node.already, { compact: true }));
       return folder;
     }
     case "chip": {

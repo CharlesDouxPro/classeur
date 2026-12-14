@@ -229,3 +229,56 @@ def test_my_classeur_shows_the_followed_folder_and_what_arrives(tmp_path: Path, 
     finally:
         local.stop()
         service.close()
+
+
+def test_a_folder_added_to_my_classeur_joins_its_neighbours_then_comes_back(tmp_path: Path, folder: Path) -> None:
+    """« Ajouter un dossier… » : préparer, voir où va chaque arrivant, ranger, puis tout remettre."""
+    from classeur.safety import MARKER
+
+    from .conftest import write_file
+
+    inbox = tmp_path / "Boîte d'arrivée"
+    write_file(inbox, "facture mars.txt", "Facture Électra Énergie mars 2025, 81 euros")
+    for root in (folder, inbox):
+        (root / MARKER).write_text("", encoding="utf-8")
+    before = snapshot(inbox)
+    service = Service(tmp_path / "appli", vendor=licence.Vendor(), checkout_url="", real_folders=False)
+    service.activate(licence.DEMO_KEY)
+    local = server.start(service)
+    try:
+        with sync_api.sync_playwright() as p:
+            browser = _launch(p)
+            if browser is None:
+                pytest.skip("Ni Chromium de Playwright ni Chrome : `playwright install chromium`")
+            tab = browser.new_page(viewport={"width": 1200, "height": 2000})
+            errors: list[str] = []
+            tab.on("pageerror", lambda error: errors.append(str(error)))
+            tab.goto(local.url)
+            tab.fill("#ws-folder", str(folder))
+            tab.click("#ws-follow")
+            tab.wait_for_selector('#ws-state[data-state="ready"]', timeout=TIMEOUT_MS)
+
+            tab.click("#ws-add")
+            tab.fill("#ws-add-folder", str(inbox.resolve()))
+            tab.click("#ws-add-go")
+            tab.wait_for_selector("#result:not([hidden]) .file", timeout=TIMEOUT_MS)
+            assert "Arrivants de « Boîte d'arrivée »" in tab.inner_text("#result-title")
+            factures = tab.locator("#tree details", has=tab.locator("summary .name", has_text="Factures"))
+            assert "2 déjà rangés" in factures.locator("summary").inner_text()
+            assert factures.locator(".file").count() == 1
+            assert tab.inner_text("#apply") == "Ranger les arrivants"
+
+            tab.click("#apply")
+            assert "faire entrer 1 fichier" in tab.inner_text("#confirm-text")
+            tab.click("#confirm-form button[type='submit']")
+            tab.wait_for_selector("#message:has-text('entrés dans ton classeur')", timeout=TIMEOUT_MS)
+            assert not (inbox / "facture mars.txt").exists()
+
+            tab.click("#undo")
+            tab.wait_for_selector("#message:has-text('remis à leur place')", timeout=TIMEOUT_MS)
+            assert errors == [], errors
+            browser.close()
+    finally:
+        local.stop()
+        service.close()
+    assert snapshot(inbox) == before

@@ -2,7 +2,7 @@
 // Aucune retouche n'est faite ici : elles partent par les fonctions données à initTree.
 // Les noms viennent du disque : toujours textContent, jamais innerHTML.
 import { $, plural } from "./api.js";
-import { countFiles, fileNode, folderActions, folderNode, span } from "./dom.js";
+import { countFiles, countPinned, fileNode, folderLabel, folderNode, span } from "./dom.js";
 import { graphView } from "./graph.js";
 
 const FLIP_MS = 260;
@@ -20,6 +20,7 @@ const state = {
   selected: new Set(), // identifiants des fichiers choisis
   anchor: null, // dernier fichier cliqué, pour Maj-clic
   closed: new Set(), // dossiers refermés par l'utilisateur ; les autres restent ouverts
+  folded: false, // arrivants : les dossiers où rien n'arrive ont déjà été refermés
   focusKey: null, // la ligne qui a le focus clavier, retrouvée après chaque mise à jour
   drag: null, // { files: [id…] } ou { folder: "chemin" }
   over: null, // la cible survolée pendant un glisser
@@ -66,6 +67,10 @@ export function renderTree(result, { animate = true } = {}) {
   const container = $("tree");
   const before = animate && !REDUCED_MOTION ? positions(card) : null;
   const graph = state.view === "graph";
+  if (result.arrivals && !state.folded) {
+    state.closed = new Set([...state.closed, ...quiet(result.tree)]); // le classeur entier serait trop long
+    state.folded = true;
+  }
   container.classList.toggle("as-graph", graph);
   if (graph) {
     container.replaceChildren(graphView(result, { expanded: state.expanded, width: container.clientWidth || 800 }));
@@ -110,8 +115,15 @@ export function resetTree() {
   state.selected = new Set();
   state.anchor = null;
   state.closed = new Set();
+  state.folded = false;
   state.focusKey = null;
   paintSelection();
+}
+
+/** Les dossiers où n'arrive aucun fichier. */
+function quiet(node) {
+  const below = node.folders.flatMap(quiet);
+  return node.path && countFiles(node) === 0 ? [node.path, ...below] : below;
 }
 
 export function selectedIds() {
@@ -153,7 +165,7 @@ function folderItem(node) {
   details.open = !state.closed.has(node.path);
   const summary = folderNode("summary", node.path);
   summary.setAttribute("aria-expanded", String(details.open));
-  summary.append(span("name", node.name), span("count", String(countFiles(node))), folderActions());
+  summary.append(...folderLabel(node.name, countFiles(node), countPinned(node)));
   details.append(summary, list(node));
   details.addEventListener("toggle", () => {
     state.closed = toggled(state.closed, node.path, !details.open);
@@ -176,6 +188,7 @@ function renderKept(kept) {
     ...kept.map((file) => {
       const row = fileRow({ id: file.id, name: file.name, was: file.was, moved: file.was !== file.name });
       row.querySelector(".was")?.classList.replace("was", "stays");
+      if (file.note) row.append(span("why", file.note));
       return item(row);
     }),
   );

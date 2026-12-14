@@ -52,3 +52,22 @@ export function folderNode(tag, path) {
 export function countFiles(node) {
   return node.files.length + node.folders.reduce((sum, child) => sum + countFiles(child), 0);
 }
+
+/** « Ajouter un dossier… » : fichiers déjà rangés dans ce dossier (sous-dossiers compris), qui ne bougent pas. */
+export function countPinned(node) {
+  return (node.pinned || 0) + node.folders.reduce((sum, child) => sum + countPinned(child), 0);
+}
+
+/**
+ * Le compte d'un dossier, puis ses boutons ; un dossier déjà dans le classeur dit combien il en contient
+ * et n'a pas de boutons (on ne le renomme ni ne le déplace : on y dépose les arrivants).
+ */
+export function folderLabel(name, count, already, { compact = false } = {}) {
+  const parts = [span("name", name)];
+  if (count || !already) parts.push(span("count", String(count)));
+  if (!already) return [...parts, folderActions()];
+  const words = `${already} déjà rangé${already > 1 ? "s" : ""}`;
+  const note = span("already", compact ? `+${already}` : words); // l'arbre est étroit : « +14 », le détail au survol
+  note.title = words;
+  return [...parts, note];
+}

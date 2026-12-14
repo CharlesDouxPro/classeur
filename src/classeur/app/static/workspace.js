@@ -31,12 +31,19 @@ const ws = {
 };
 
 export function initWorkspace(hooks) {
-  ws.hooks = hooks; // { refresh, render }
+  ws.hooks = hooks; // { refresh, render, prepare }
   $("ws-form").addEventListener("submit", (event) => {
     event.preventDefault();
     follow();
   });
-  $("ws-browse").addEventListener("click", browse);
+  $("ws-browse").addEventListener("click", () => browse("ws-folder"));
+  $("ws-add").addEventListener("click", () => toggleAdd(true));
+  $("ws-add-cancel").addEventListener("click", () => toggleAdd(false));
+  $("ws-add-browse").addEventListener("click", () => browse("ws-add-folder"));
+  $("ws-add-form").addEventListener("submit", (event) => {
+    event.preventDefault();
+    addFolder();
+  });
   $("ws-change").addEventListener("click", () => setChanging(true));
   $("ws-cancel").addEventListener("click", () => setChanging(false));
   $("ws-forget").addEventListener("click", forget);
@@ -58,6 +65,8 @@ export function syncWorkspace(status) {
   ws.status = status;
   const workspace = status.workspace;
   $("ws-browse").hidden = !status.can_browse;
+  $("ws-add-browse").hidden = !status.can_browse;
+  $("ws-add").disabled = ["running", "applying"].includes(status.job.state);
   $("ws-ask").hidden = Boolean(workspace) && !ws.changing;
   $("ws-cancel").hidden = !workspace;
   $("ws-body").hidden = !workspace;
@@ -106,13 +115,34 @@ async function follow() {
   }
 }
 
-async function browse() {
+async function browse(field) {
   try {
     const data = await api("/api/browse", {});
-    if (data.folder) $("ws-folder").value = data.folder;
+    if (data.folder) $(field).value = data.folder;
   } catch (error) {
     showMessage(error.message, "error");
   }
+}
+
+/** « Ajouter un dossier… » : le plan des arrivants s'affiche plus bas, comme après une analyse. */
+async function addFolder() {
+  const button = $("ws-add-go");
+  button.disabled = true;
+  clearMessage();
+  try {
+    const status = await api("/api/workspace/add", { folder: $("ws-add-folder").value.trim() });
+    toggleAdd(false);
+    ws.hooks.prepare(status);
+  } catch (error) {
+    showMessage(error.message, "error");
+  } finally {
+    button.disabled = false;
+  }
+}
+
+function toggleAdd(on) {
+  $("ws-add-box").hidden = !on;
+  if (on) $("ws-add-folder").focus();
 }
 
 async function forget() {

@@ -1,8 +1,9 @@
 """Le chemin commun à la ligne de commande et à l'application : fiches, puis plan.
 
 `fiche_runner` choisit le moteur des fiches (règles ou LLM local, GLiNER en option),
-`propose` calcule les embeddings, regroupe, nomme et construit le plan. Ni l'un ni
-l'autre n'écrit : l'appelant enregistre le plan (`Plan.save`).
+`propose` calcule les embeddings, regroupe, nomme et construit le plan ; `place_arrivals`
+fait de même pour des fichiers qui entrent dans un classeur déjà rangé. Rien n'écrit :
+l'appelant enregistre le plan (`Plan.save`).
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from classeur import arrivals as arrivals_mod
 from classeur import embed as embed_mod
 from classeur import llm, organize, understand
 from classeur import plan as plan_mod
@@ -42,6 +44,27 @@ def propose(
     seuil_parent: float | None = None,
 ) -> tuple[list[Placement], plan_mod.Plan]:
     """Regroupe et nomme les fichiers indexés ; rend leurs places et le plan (non enregistré)."""
+    placements = _organize(records, embedder, noms, seuil, seuil_parent)
+    return placements, plan_mod.build(root, records, placements)
+
+
+def place_arrivals(
+    present: list[Record], arrivals: list[Record], embedder: str = "tfidf", noms: str = "heuristic"
+) -> list[arrivals_mod.Arrival]:
+    """La place de chaque arrivant dans le classeur *present*, regroupés tous ensemble."""
+    if not arrivals:
+        return []
+    placements = _organize([*present, *arrivals], embedder, noms)
+    return arrivals_mod.place(present, arrivals, placements)
+
+
+def _organize(
+    records: list[Record],
+    embedder: str,
+    noms: str,
+    seuil: float | None = None,
+    seuil_parent: float | None = None,
+) -> list[Placement]:
     if not records or any(r.fiche is None for r in records):
         raise IncompleteIndexError("Index incomplet : lance d'abord `classeur scan`.")
     model = embed_mod.get_embedder(embedder)
@@ -49,8 +72,7 @@ def propose(
     default = organize.THRESHOLDS["st" if embedder.startswith("st") else "tfidf"]
     thresholds = (seuil or default[0], seuil_parent or default[1])
     namer = understand.llm_group_namer() if noms == "llm" else None
-    placements = organize.organize(records, vectors, thresholds, namer=namer)
-    return placements, plan_mod.build(root, records, placements)
+    return organize.organize(records, vectors, thresholds, namer=namer)
 
 
 def models_installed() -> bool:
