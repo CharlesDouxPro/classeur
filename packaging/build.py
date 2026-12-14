@@ -1,11 +1,13 @@
 """Construit l'appli installable du système courant : .dmg (macOS), installeur .exe (Windows), .tar.gz (Linux).
 
-    UV_PROJECT_ENVIRONMENT=.venv-build uv sync --frozen --extra app --no-dev
+    UV_PROJECT_ENVIRONMENT=.venv-build uv sync --frozen --extra app --extra agent --no-dev
     UV_PROJECT_ENVIRONMENT=.venv-build uv run --frozen --with pyinstaller python packaging/build.py
 
 Dans un environnement à part, sans les modèles (torch, mlx…) : l'appli installée garde le
-moteur léger (règles, TF-IDF, OCR du système) et reste petite. La CI
-(.github/workflows/release.yml) fait la même chose sur les trois systèmes.
+moteur léger (règles, TF-IDF, OCR du système) et reste petite. Le moteur de l'agent classeur
+(llama.cpp, quelques Mo) y est ; son modèle (530 Mo) se télécharge depuis l'appli, au clic.
+Construite sans l'extra `agent`, l'appli marche aussi : la carte de l'agent dit qu'il n'est pas
+inclus. La CI (.github/workflows/release.yml) fait la même chose sur les trois systèmes.
 
 Licences : l'appli contient LICENSE et THIRD_PARTY_NOTICES.txt (dossier « licences »), écrit
 par notices.py ; fpdf2 (LGPL) y est en fichiers source remplaçables (hooks/hook-fpdf.py). La
@@ -47,8 +49,10 @@ BUNDLE_ID = "io.github.charlesdouxpro.classeur"  # identifiant de l'appli Mac : 
 ENTITLEMENTS = PACKAGING / "macos" / "entitlements.plist"
 INNO_SCRIPT = PACKAGING / "windows" / "classeur.iss"
 INNO_DEFAULT = Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe")
+# Les extras de pyproject.toml embarqués dans l'appli (leurs licences vont dans THIRD_PARTY_NOTICES)
+EXTRAS = ("app", "agent")
 # Garde-fou si on construit depuis l'environnement de développement : jamais les modèles dans l'appli
-EXCLUDED = ("torch", "torchvision", "transformers", "sentence_transformers", "mlx", "mlx_lm", "llama_cpp",
+EXCLUDED = ("torch", "torchvision", "transformers", "sentence_transformers", "mlx", "mlx_lm",
             "gliner2", "tensorflow", "matplotlib", "IPython", "pytest", "tkinter",
             "readline", "curses",  # GNU readline (GPL) arrive avec le Python de conda ; inutile dans une fenêtre
             "pillow_heif")  # son encodeur x265 est sous GPL : l'appli lit les HEIC avec pi-heif  # fmt: skip
@@ -101,10 +105,21 @@ def make_icons(out: Path) -> dict[str, Path]:
 def write_licences(out: Path) -> Path:
     """Le dossier « licences » de l'appli : notre LICENSE et les mentions des logiciels tiers."""
     shutil.rmtree(out, ignore_errors=True)
-    path = notices.write_notices(out)
+    path = notices.write_notices(out, extras=_installed_extras())
     shutil.copyfile(OWN_LICENCE, out / "LICENSE")
     logger.info("Mentions de licence : %s (%.1f Mo)", path, path.stat().st_size / 1_000_000)
     return out
+
+
+def _has_agent_engine() -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec("llama_cpp") is not None
+
+
+def _installed_extras() -> tuple[str, ...]:
+    """EXTRAS, sans l'agent si l'environnement de construction n'a pas son moteur."""
+    return EXTRAS if _has_agent_engine() else tuple(extra for extra in EXTRAS if extra != "agent")
 
 
 def run_pyinstaller(icons: dict[str, Path], licences: Path) -> Path:
@@ -125,11 +140,13 @@ def run_pyinstaller(icons: dict[str, Path], licences: Path) -> Path:
         args += ["--osx-bundle-identifier", BUNDLE_ID]
     else:
         args += ["--collect-all", "rapidocr"]  # modèles ONNX et réglages de l'OCR hors Mac
+    if _has_agent_engine():
+        args += ["--collect-all", "llama_cpp"]  # ses bibliothèques natives (libllama, ggml, Metal)
     PyInstaller.__main__.run(args)
     built = DIST / (f"{APP_NAME}.app" if sys.platform == "darwin" else APP_NAME)
     if not built.exists():
         raise BuildError(f"PyInstaller n'a pas produit {built}.")
-    unlisted = notices.missing_notices(BUILD / "pyinstaller" / APP_NAME)
+    unlisted = notices.missing_notices(BUILD / "pyinstaller" / APP_NAME, extras=_installed_extras())
     if unlisted:
         raise BuildError(f"paquets embarqués sans mention de licence ({', '.join(unlisted)}) : ajoute-les à ALSO dans notices.py.")
     forbidden = notices.forbidden_binaries(built)

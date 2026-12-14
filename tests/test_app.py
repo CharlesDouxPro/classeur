@@ -6,6 +6,7 @@ import http.client
 import json
 import sys
 import urllib.request
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -65,12 +66,17 @@ def test_polar_activation_is_stored_without_the_computer_name(tmp_path: Path) ->
 
     url, payload = polar.calls[0]
     assert url == "https://polar.test/v1/customer-portal/license-keys/activate"
-    assert payload == {"key": "CLASSEUR-KEY-1", "organization_id": ORG, "label": licence.ACTIVATION_LABEL}
+    assert payload == {
+        "key": "CLASSEUR-KEY-1",
+        "organization_id": ORG,
+        "label": licence.ACTIVATION_LABEL,
+        "conditions": {"machine": licence.machine_fingerprint()},
+    }
     assert activated.activation_id == "act-1"
     assert licence.current(tmp_path) == activated
 
 
-@pytest.mark.parametrize(("status", "message"), [(404, "n'existe pas"), (403, "maximal"), (422, "format")])
+@pytest.mark.parametrize(("status", "message"), [(404, "n'existe pas"), (403, "2 ordinateurs"), (422, "format")])
 def test_refused_keys_say_why_and_store_nothing(tmp_path: Path, status: int, message: str) -> None:
     with pytest.raises(licence.LicenceError, match=message):
         licence.activate(tmp_path, "CLASSEUR-KEY-1", selling(FakePolar((status, {"error": "x"}))))
@@ -86,9 +92,10 @@ def test_activation_needs_the_network_once(tmp_path: Path) -> None:
 def test_revoked_licence_is_removed_but_offline_keeps_it(tmp_path: Path) -> None:
     licence.activate(tmp_path, "CLASSEUR-KEY-1", selling(FakePolar((200, {"id": "act-1"}))))
 
-    assert licence.revalidate(tmp_path, licence.Vendor(organization_id=ORG, post=offline)) is not None
+    later = datetime.now() + licence.CHECK_EVERY + timedelta(days=1)
+    assert licence.revalidate(tmp_path, licence.Vendor(organization_id=ORG, post=offline), now=later) is not None
     polar = FakePolar((404, {"error": "ResourceNotFound"}))
-    assert licence.revalidate(tmp_path, selling(polar)) is None
+    assert licence.revalidate(tmp_path, selling(polar), now=later) is None
 
     assert polar.calls[0][1]["activation_id"] == "act-1"
     assert licence.current(tmp_path) is None
@@ -111,7 +118,8 @@ def test_revalidation_never_removes_a_key_activated_meanwhile(tmp_path: Path) ->
         licence.activate(tmp_path, "NEW-KEY", selling(FakePolar((200, {"id": "act-new"}))))
         return 404, {"error": "ResourceNotFound"}
 
-    licence.revalidate(tmp_path, licence.Vendor(organization_id=ORG, post=new_key_activated_during_the_check))
+    later = datetime.now() + licence.CHECK_EVERY + timedelta(days=1)
+    licence.revalidate(tmp_path, licence.Vendor(organization_id=ORG, post=new_key_activated_during_the_check), now=later)
 
     kept = licence.current(tmp_path)
     assert kept is not None and kept.activation_id == "act-new"
@@ -421,7 +429,9 @@ def test_page_is_served_with_a_strict_policy(local: server.LocalServer) -> None:
     assert status == 200
     assert b"<title>classeur</title>" in body
     assert "script-src 'self'" in headers["Content-Security-Policy"]
-    assert _request(local, "GET", "/app.js")[0] == 200
+    for module in ("/app.js", "/api.js", "/dom.js", "/tree.js", "/graph.js", "/edit.js", "/preview.js"):
+        status, headers, _ = _request(local, "GET", module)
+        assert status == 200 and headers["Content-Type"].startswith("text/javascript"), module
 
 
 @pytest.mark.parametrize("path", ["/../pyproject.toml", "/%2e%2e/service.py", "/server.py", "/static/app.js"])

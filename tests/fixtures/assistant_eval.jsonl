@@ -1,0 +1,47 @@
+{"contexte": "maison", "dossiers": [["Administratif", 4], ["Finances", 14], ["Finances/Bulletins de paie", 3], ["Finances/Factures", 7], ["Finances/Factures/Fibra Télécom", 2], ["Finances/Factures/Électra Énergie", 5], ["Finances/Relevés Banque Lumière", 2], ["Impôts", 3], ["Lisbonne", 3], ["Personnel", 4], ["Photos", 6], ["Recettes", 3]], "fichiers": {"f1": ["2025-01-15 Facture Électra Énergie.pdf", "Finances/Factures/Électra Énergie"], "f2": ["2025-02-05 Facture Fibra Télécom.pdf", "Finances/Factures/Fibra Télécom"], "avis": ["2024-09 Avis d'imposition.pdf", "Finances"], "p1": ["2025-07-12 Photo.jpg", "Lisbonne"], "p2": ["2025-07-13 Photo.jpg", "Lisbonne"], "p3": ["2025-03-02 Photo.jpg", "Personnel"], "iti": ["2025-07 Itinéraire Lisbonne.md", "Lisbonne"], "cv": ["2025 CV Camille Martin.docx", "Personnel"], "contrat": ["2024-08-25 Contrat Immo Rivage.docx", "Administratif"], "mutuelle": ["2025-01-01 Attestation Mutuelle Horizon.pdf", "Administratif"], "crepes": ["Recette des crêpes.md", "Recettes"], "garantie": ["2023-11 Garantie lave-linge.pdf", "Administratif"]}}
+{"contexte": "pro", "dossiers": [["Banque", 6], ["Clients", 12], ["Clients/Atelier Morel", 5], ["Clients/Studio Brume", 7], ["Divers", 4], ["Impôts", 5], ["Impôts/2024", 3], ["Photos", 9], ["Photos/Vacances", 4]], "fichiers": {"devis": ["2025-03 Devis Studio Brume.pdf", "Divers"], "fact": ["2025-04 Facture Atelier Morel.pdf", "Clients/Atelier Morel"], "rel": ["2025-02 Relevé Banque Lumière.pdf", "Divers"], "urssaf": ["2025-01 Attestation Urssaf.pdf", "Divers"], "v1": ["2024-08-03 Photo.jpg", "Photos"], "v2": ["2024-08-04 Photo.jpg", "Photos"], "logo": ["logo-studio-brume.png", "Clients/Studio Brume"]}}
+{"contexte": "maison", "choisis": ["f1", "f2"], "demande": "mets ces fichiers dans Impôts", "attendu": [[{"op": "deplacer", "fichiers": [1, 2], "dossier": "Impôts"}]]}
+{"contexte": "maison", "choisis": ["p1", "p2", "p3"], "demande": "range ça dans Photos", "attendu": [[{"op": "deplacer", "fichiers": [1, 2, 3], "dossier": "Photos"}]]}
+{"contexte": "maison", "choisis": ["avis", "f1"], "demande": "déplace le fichier 1 dans Impôts", "attendu": [[{"op": "deplacer", "fichiers": [1], "dossier": "Impôts"}]]}
+{"contexte": "maison", "choisis": [], "demande": "regroupe Impôts avec Finances", "attendu": [[{"op": "regrouper", "dossier": "Impôts", "avec": "Finances"}]]}
+{"contexte": "maison", "choisis": [], "demande": "fusionne Lisbonne et Personnel", "attendu": [[{"op": "regrouper", "dossier": "Lisbonne", "avec": "Personnel"}], [{"op": "regrouper", "dossier": "Personnel", "avec": "Lisbonne"}]]}
+{"contexte": "maison", "choisis": [], "demande": "mets le dossier Recettes dans Personnel", "attendu": [[{"op": "ranger_dossier", "dossier": "Recettes", "dans": "Personnel"}]]}
+{"contexte": "maison", "choisis": [], "demande": "renomme le dossier Lisbonne en Voyage à Lisbonne", "attendu": [[{"op": "renommer_dossier", "dossier": "Lisbonne", "nom": "Voyage à Lisbonne"}]]}
+{"contexte": "maison", "choisis": [], "demande": "change le nom de Personnel en Perso", "attendu": [[{"op": "renommer_dossier", "dossier": "Personnel", "nom": "Perso"}]]}
+{"contexte": "maison", "choisis": ["iti"], "demande": "renomme ce fichier en Programme du voyage", "attendu": [[{"op": "renommer_fichier", "fichier": 1, "nom": "Programme du voyage"}]]}
+{"contexte": "maison", "choisis": [], "demande": "je veux des noms plus courts", "attendu": [[{"op": "style_noms", "style": "court"}]]}
+{"contexte": "maison", "choisis": [], "demande": "enlève la date des noms de fichiers", "attendu": [[{"op": "style_noms", "style": "sans_date"}]]}
+{"contexte": "maison", "choisis": [], "demande": "mets la date à la fin des noms", "attendu": [[{"op": "style_noms", "style": "date_a_la_fin"}]]}
+{"contexte": "maison", "choisis": [], "demande": "garde les noms d'origine des fichiers", "attendu": [[{"op": "style_noms", "style": "original"}]]}
+{"contexte": "maison", "choisis": ["f1"], "demande": "mets la date en gras", "attendu": [[{"op": "refuser", "raison": "mise_en_forme"}]]}
+{"contexte": "maison", "choisis": [], "demande": "écris le dossier Impôts en rouge", "attendu": [[{"op": "refuser", "raison": "mise_en_forme"}]]}
+{"contexte": "maison", "choisis": [], "demande": "supprime les doublons", "attendu": [[{"op": "refuser", "raison": "suppression"}]]}
+{"contexte": "maison", "choisis": ["p1", "p2"], "demande": "efface ces photos", "attendu": [[{"op": "refuser", "raison": "suppression"}]]}
+{"contexte": "maison", "choisis": ["cv", "contrat"], "demande": "ne touche pas à ces fichiers", "attendu": [[{"op": "laisser", "fichiers": [1, 2]}]]}
+{"contexte": "maison", "choisis": ["p1", "p2", "p3"], "demande": "laisse-les où ils sont", "attendu": [[{"op": "laisser", "fichiers": [1, 2, 3]}]]}
+{"contexte": "maison", "choisis": ["f1", "f2", "avis"], "demande": "laisse le fichier 2 à sa place", "attendu": [[{"op": "laisser", "fichiers": [2]}]]}
+{"contexte": "maison", "choisis": ["mutuelle", "garantie"], "demande": "mets-les dans un nouveau dossier Assurance", "attendu": [[{"op": "nouveau_dossier", "fichiers": [1, 2], "nom": "Assurance"}]]}
+{"contexte": "maison", "choisis": ["garantie"], "demande": "crée un dossier Garanties pour ce fichier", "attendu": [[{"op": "nouveau_dossier", "fichiers": [1], "nom": "Garanties"}]]}
+{"contexte": "maison", "choisis": [], "demande": "quel temps fait-il demain ?", "attendu": [[{"op": "refuser", "raison": "pas_compris"}]]}
+{"contexte": "maison", "choisis": [], "demande": "écris-moi un poème sur l'automne", "attendu": [[{"op": "refuser", "raison": "pas_compris"}]]}
+{"contexte": "maison", "choisis": ["f1", "f2"], "demande": "envoie ces factures par mail à Paul", "attendu": [[{"op": "refuser", "raison": "pas_compris"}]]}
+{"contexte": "maison", "choisis": ["p1", "cv", "p3"], "demande": "mets le 1 et le 3 dans Photos", "attendu": [[{"op": "deplacer", "fichiers": [1, 3], "dossier": "Photos"}]]}
+{"contexte": "maison", "choisis": [], "demande": "renomme Recettes en Cuisine et mets-le dans Personnel", "attendu": [[{"op": "renommer_dossier", "dossier": "Recettes", "nom": "Cuisine"}, {"op": "ranger_dossier", "dossier": "Recettes", "dans": "Personnel"}]]}
+{"contexte": "maison", "choisis": ["crepes"], "demande": "ce fichier va dans Personnel", "attendu": [[{"op": "deplacer", "fichiers": [1], "dossier": "Personnel"}]]}
+{"contexte": "maison", "choisis": [], "demande": "remets la date au début des noms", "attendu": [[{"op": "style_noms", "style": "complet"}]]}
+{"contexte": "maison", "choisis": [], "demande": "mets Bulletins de paie dans Administratif", "attendu": [[{"op": "ranger_dossier", "dossier": "Finances/Bulletins de paie", "dans": "Administratif"}], [{"op": "regrouper", "dossier": "Finances/Bulletins de paie", "avec": "Administratif"}]]}
+{"contexte": "pro", "choisis": ["devis"], "demande": "mets ce devis chez Studio Brume", "attendu": [[{"op": "deplacer", "fichiers": [1], "dossier": "Clients/Studio Brume"}]]}
+{"contexte": "pro", "choisis": [], "demande": "le dossier Atelier Morel doit s'appeler Morel et Fils", "attendu": [[{"op": "renommer_dossier", "dossier": "Clients/Atelier Morel", "nom": "Morel et Fils"}]]}
+{"contexte": "pro", "choisis": [], "demande": "regroupe 2024 avec Impôts", "attendu": [[{"op": "regrouper", "dossier": "Impôts/2024", "avec": "Impôts"}]]}
+{"contexte": "pro", "choisis": [], "demande": "mets Photos dans Divers", "attendu": [[{"op": "ranger_dossier", "dossier": "Photos", "dans": "Divers"}], [{"op": "regrouper", "dossier": "Photos", "avec": "Divers"}]]}
+{"contexte": "pro", "choisis": [], "demande": "annule tout ce que j'ai fait", "attendu": [[{"op": "refuser", "raison": "pas_compris"}]]}
+{"contexte": "pro", "choisis": [], "demande": "noms courts, et regroupe Banque avec Impôts", "attendu": [[{"op": "style_noms", "style": "court"}, {"op": "regrouper", "dossier": "Banque", "avec": "Impôts"}]]}
+{"contexte": "pro", "choisis": ["devis", "fact"], "demande": "renomme le fichier 1 en Devis refonte du site", "attendu": [[{"op": "renommer_fichier", "fichier": 1, "nom": "Devis refonte du site"}]]}
+{"contexte": "pro", "choisis": ["rel"], "demande": "ce relevé va dans Banque", "attendu": [[{"op": "deplacer", "fichiers": [1], "dossier": "Banque"}]]}
+{"contexte": "pro", "choisis": [], "demande": "supprime le dossier Divers", "attendu": [[{"op": "refuser", "raison": "suppression"}]]}
+{"contexte": "pro", "choisis": [], "demande": "déplace tout le dossier Banque dans Impôts", "attendu": [[{"op": "ranger_dossier", "dossier": "Banque", "dans": "Impôts"}], [{"op": "regrouper", "dossier": "Banque", "avec": "Impôts"}]]}
+{"contexte": "pro", "choisis": ["v1", "v2"], "demande": "range ces photos dans Vacances", "attendu": [[{"op": "deplacer", "fichiers": [1, 2], "dossier": "Photos/Vacances"}]]}
+{"contexte": "pro", "choisis": ["rel", "urssaf"], "demande": "mets le relevé dans Banque et l'attestation dans Impôts", "attendu": [[{"op": "deplacer", "fichiers": [1], "dossier": "Banque"}, {"op": "deplacer", "fichiers": [2], "dossier": "Impôts"}]]}
+{"contexte": "pro", "choisis": ["logo"], "demande": "laisse le logo où il est", "attendu": [[{"op": "laisser", "fichiers": [1]}]]}
+{"contexte": "pro", "choisis": [], "demande": "mets les noms en italique", "attendu": [[{"op": "refuser", "raison": "mise_en_forme"}]]}
+{"contexte": "pro", "choisis": ["urssaf"], "demande": "renomme-le Urssaf 2025", "attendu": [[{"op": "renommer_fichier", "fichier": 1, "nom": "Urssaf 2025"}]]}

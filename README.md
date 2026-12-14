@@ -49,8 +49,8 @@ pour descendre, projets et applications exclus).
 ## L'appli de bureau
 
 ```bash
-uv sync --extra app
-uv run classeur-app            # fenêtre native ; --navigateur pour l'ouvrir dans le navigateur
+uv sync --extra app --extra agent   # --extra agent : le moteur de l'agent classeur (llama.cpp)
+uv run classeur-app                 # fenêtre native ; --navigateur pour l'ouvrir dans le navigateur
 ```
 
 Choisir un dossier, **Analyser**, lire le plan (gratuit), **Appliquer** (licence),
@@ -60,10 +60,20 @@ Choisir un dossier, **Analyser**, lire le plan (gratuit), **Appliquer** (licence
 
 - **Gratuit pour voir, payant pour appliquer.** Tant que la vente n'est pas ouverte, la
   clé de démonstration `CLSR-DEMO-2026` active l'appli. Pour vendre : [docs/vendre-avec-polar.md](docs/vendre-avec-polar.md).
+- **Une clé, deux ordinateurs.** La licence s'active une fois sur l'ordinateur, puis se
+  revérifie en arrière-plan au plus une fois par mois ; hors ligne, elle reste valable.
+  « Libérer cet ordinateur » rend la place à un autre. Le code est ouvert : un développeur
+  pourrait contourner la licence. La protection vise le cas courant, la clé qu'on fait passer
+  à tout le monde.
 - **Tes fichiers ne quittent jamais l'ordinateur.** Seule la clé de licence est vérifiée en
-  ligne auprès de Polar.sh, à l'activation puis au démarrage : la clé, l'identifiant de la
-  boutique et le nom du système, rien d'autre. L'appli force aussi le mode hors ligne des
-  modèles locaux (`HF_HUB_OFFLINE`).
+  ligne auprès de Polar.sh : la clé, l'identifiant de la boutique, le nom du système et une
+  empreinte de l'ordinateur (un hachage SHA-256 salé de son identifiant : un pseudonyme stable,
+  jamais l'identifiant lui-même), rien d'autre. L'appli force aussi le mode hors ligne des
+  modèles locaux (`HF_HUB_OFFLINE`) ; dans l'appli installée, le seul autre téléchargement est
+  celui de l'agent, au clic.
+- **L'agent classeur** (avec la licence) : un petit modèle qui tourne sur l'ordinateur et
+  transforme une demande en français (« regroupe Banque avec Finances ») en retouches du plan,
+  à accepter d'un clic. Voir [plus bas](#lagent-classeur).
 - **Une seule action à la fois** : analyser, appliquer et annuler ne se chevauchent jamais,
   et un rangement interrompu en route renvoie vers « Annuler ».
 - **Page locale protégée** : servie sur 127.0.0.1 avec un jeton aléatoire, en-tête Host
@@ -76,12 +86,15 @@ Choisir un dossier, **Analyser**, lire le plan (gratuit), **Appliquer** (licence
 ### Installables
 
 ```bash
-UV_PROJECT_ENVIRONMENT=.venv-build uv sync --frozen --extra app --no-dev
+UV_PROJECT_ENVIRONMENT=.venv-build uv sync --frozen --extra app --extra agent --no-dev
 UV_PROJECT_ENVIRONMENT=.venv-build uv run --frozen --with pyinstaller python packaging/build.py
 ```
 
 Produit `dist/classeur-<version>-<système>.dmg`, `-setup.exe` (Inno Setup) ou `.tar.gz`,
-avec le moteur léger, sans les modèles : environ 72 Mo sur Mac, 180 Mo sur Linux.
+avec le moteur léger, sans les modèles : environ 72 Mo sur Mac, 180 Mo sur Linux. Le moteur
+de l'agent (llama.cpp) ajoute environ 37 Mo sur Mac ; son modèle n'est jamais dans l'installeur. Sur
+Mac Intel, llama.cpp n'a pas de paquet prêt : la CI le compile (pour tous les processeurs
+Intel, sans Metal).
 
 | Cible | État |
 |---|---|
@@ -108,6 +121,37 @@ ne filme pas l'écran et ne touche aucun vrai fichier. Il produit une vidéo pay
 dans [site/](site/index.html) : des fichiers statiques, sans serveur ni cookie, prévus pour
 getclasseur.com sur GitHub Pages ([liste du lancement](docs/mettre-en-ligne.md)), et le plan
 de lancement est [docs/plan-de-communication.md](docs/plan-de-communication.md).
+
+## L'agent classeur
+
+Avec la licence, la carte « Agent classeur » de l'appli installe un petit modèle (Qwen3.5-0.8B
+quantifié Q4_K_M, 530 Mo, licence Apache 2.0) : téléchargé une fois depuis Hugging Face, à une
+révision fixe, taille et SHA-256 vérifiés, reprise si la connexion coupe, désinstallable. Il
+tourne avec llama.cpp (Metal sur Mac), hors ligne. Page pour les non-techniciens :
+[site/agent.html](site/agent.html).
+
+Un modèle aussi petit se trompe vite ; on ne lui laisse que des choix simples :
+
+1. [agent_request.py](src/classeur/agent_request.py) lit d'abord la demande : seuls les
+   dossiers qu'elle nomme et les numéros de fichiers qu'elle cite lui sont proposés ; une mise
+   en forme (« en gras ») ou une suppression est refusée sans lui.
+2. [agent.py](src/classeur/agent.py) contraint sa réponse par un schéma JSON (grammaire de
+   llama.cpp) : une liste fermée d'actions, les deux dossiers d'un regroupement dans l'ordre de
+   la phrase, cinq actions au plus. Un nom qu'il écrit doit venir de la demande.
+3. Chaque action passe par la même validation que le glisser-déposer, et rien ne change sans
+   un clic sur « Appliquer au plan » (une seule étape à annuler).
+
+```bash
+uv run --extra agent python scripts/eval_assistant.py   # 45 demandes : tests/fixtures/assistant_eval.jsonl
+```
+
+Sur un Mac M4 Max : **43/45 justes (96 %), aucune action hors de l'attendu**, 0,6 s par demande
+(1,7 s au plus, la première). Les deux ratés finissent en « pas compris », jamais en mauvaise
+retouche. Vérifié aussi dans l'appli construite (`dist/classeur.app`) : 1,3 s pour la première
+réponse d'un lancement (SHA-256 revérifié et modèle chargé compris), 0,6 s ensuite ; la toute
+première fois qu'une nouvelle version de l'appli sert l'agent, macOS compile ses shaders Metal
+(~13 s, une seule fois). Les consignes et les exemples restent en mémoire d'une demande à l'autre : sans
+cela, Qwen3.5 (un modèle hybride) les relisait à chaque fois.
 
 ## Pipeline
 
@@ -260,5 +304,4 @@ et le texte de la GPL 3.0 auquel renvoie la LGPL est joint.
 - Phase 2 : description des photos par un VLM local (Qwen3-VL), layout PP-DocLayout
   pour les tableaux et figures, `.doc`/`.xls` anciens.
 - Phase 3 : surveillance de Téléchargements, rangement incrémental dans l'arborescence
-  existante, apprentissage des corrections, correction du plan dans l'appli avant de
-  l'appliquer (renommer, déplacer un fichier).
+  existante, apprentissage des corrections.

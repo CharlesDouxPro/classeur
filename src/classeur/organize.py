@@ -534,21 +534,35 @@ def _plural_word(word: str) -> str:
 # --------------------------------------------------------------------------
 
 
-def file_name(record: Record, common: set[str]) -> str:
+# Les styles de noms proposés à l'utilisateur ; « complet » est celui du plan proposé
+NAME_STYLES = ("complet", "court", "sans_date", "date_a_la_fin", "original")
+
+
+@dataclass(frozen=True)
+class NameParts:
+    """Les morceaux d'un nom de fichier, pour le recomposer dans un autre style."""
+
+    date: str  # « 2025-01 », ou vide
+    label: str  # « Facture Électra Énergie »
+    kind_label: str  # « Facture » : le type seul
+    stem: str  # le nom d'origine, sans extension
+    extension: str
+    keep: bool  # le nom d'origine compte (code, données) ou rien de fiable à dire : on le garde
+
+
+def name_parts(record: Record, common: set[str]) -> NameParts:
     fiche = record.fiche or {}
     original = Path(record.path)
     extension = _extension(record, original)
     doc_type = fiche.get("doc_type") or "document"
     title = clean_title(fiche.get("title") or "")
     entities = entities_of(record, common)
-    date = fiche.get("date")
-
-    if doc_type in KEEP_NAME_TYPES or (doc_type == "document" and not entities and not date):
-        return original.stem + extension  # rien de fiable à dire, ou le nom compte : on le garde
+    date = fiche.get("date") or ""
+    keep = doc_type in KEEP_NAME_TYPES or (doc_type == "document" and not entities and not date)
 
     label_type = doc_type if doc_type.isupper() else doc_type[0].upper() + doc_type[1:]
     if doc_type == "photo":
-        label = "Photo"
+        label = label_type = "Photo"
     elif doc_type.lower() in TITLE_TYPES and title:
         label = title if doc_type.lower() in title.lower() else f"{label_type} {title}"
     elif entities:
@@ -556,8 +570,27 @@ def file_name(record: Record, common: set[str]) -> str:
         label = entity if entity.lower().startswith(doc_type.lower()) else f"{label_type} {entity}"
     else:
         label = label_type
-    stem = f"{date} {label}" if date else label
-    return sanitize(stem) + extension
+    return NameParts(date, label, label_type, original.stem, extension, keep)
+
+
+def compose(parts: NameParts, style: str = "complet") -> str:
+    """Le nom de fichier dans le style demandé ; ValueError si le style n'existe pas."""
+    if style not in NAME_STYLES:
+        raise ValueError(f"Style de nom inconnu : {style}")
+    if parts.keep or style == "original":
+        return parts.stem + parts.extension
+    head = parts.kind_label if style == "court" else parts.label
+    if not parts.date or style == "sans_date":
+        stem = head
+    elif style == "date_a_la_fin":
+        stem = f"{head} {parts.date}"
+    else:
+        stem = f"{parts.date} {head}"
+    return sanitize(stem) + parts.extension
+
+
+def file_name(record: Record, common: set[str]) -> str:
+    return compose(name_parts(record, common))
 
 
 def clean_title(title: str) -> str:

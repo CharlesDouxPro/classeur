@@ -51,6 +51,12 @@ portable = [
 app = [
     "pywebview>=5",
 ]
+# L'agent classeur : llama.cpp dans l'appli. Son modèle (Qwen3.5-0.8B, ~530 Mo) se télécharge
+# au clic, depuis l'appli. 0.3.38 au moins : version vérifiée avec l'architecture qwen35 ; moins
+# de 0.4 : l'agent se sert de save_state / load_state, à revérifier (scripts/eval_assistant.py).
+agent = [
+    "llama-cpp-python>=0.3.38,<0.4",
+]
 
 [project.scripts]
 classeur = "classeur.cli:app"
@@ -83,7 +89,10 @@ members = ["core"]
 
 [tool.uv.sources]
 classeur-core = { workspace = true }
-llama-cpp-python = { index = "llama-cpp-cpu" }
+# Mac Intel : pas de paquet prêt ; les sources de PyPI, compilées (voir release.yml)
+llama-cpp-python = [
+    { index = "llama-cpp-cpu", marker = "sys_platform != 'darwin' or platform_machine == 'arm64'" },
+]
 torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux'" }]
 
 [tool.pytest.ini_options]

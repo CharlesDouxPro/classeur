@@ -42,7 +42,12 @@
     <h2>Données personnelles</h2>
     <ul>
       <li><strong>Ce site</strong> ne dépose aucun cookie, n'utilise aucun outil de mesure d'audience et ne contient aucun formulaire. Pour afficher la dernière version disponible, ton navigateur interroge l'API publique de GitHub. Comme tout hébergeur, GitHub peut garder des journaux techniques (dont ton adresse IP) pour la sécurité de son service.</li>
-      <li><strong>L'appli</strong> analyse tes fichiers uniquement sur ton ordinateur. Elle n'envoie ni nom de fichier ni contenu. Sa seule connexion est la vérification de ta clé de licence auprès de Polar.</li>
+      <li><strong>L'appli</strong> analyse tes fichiers uniquement sur ton ordinateur. Elle n'envoie ni nom de fichier ni contenu. Elle se connecte à deux services seulement :
+        <ul>
+          <li>Polar, pour activer ta clé de licence puis la revérifier au plus une fois par mois. Elle envoie la clé, l'identifiant de la boutique, le nom du système (« classeur sur Darwin », Windows ou Linux) et une empreinte de l'ordinateur : un code calculé à partir de son identifiant, qui ne révèle pas cet identifiant mais reste le même pour cet ordinateur (une donnée pseudonyme, pas anonyme). Elle sert à limiter une clé à 2 ordinateurs ; « Libérer cet ordinateur » la retire.</li>
+          <li>Hugging Face (Hugging Face, Inc., New York, États-Unis), seulement si tu installes l'agent classeur : le modèle (530 Mo) s'y télécharge une fois. Comme tout site, Hugging Face et son réseau de diffusion de fichiers voient ton adresse IP pendant le téléchargement ; l'appli ne leur envoie rien d'autre, et l'agent tourne ensuite hors ligne.</li>
+        </ul>
+      </li>
       <li><strong>L'achat</strong> : Polar reçoit ton adresse e-mail et tes informations de paiement pour te vendre la licence et t'envoyer ta clé. L'éditeur reçoit de Polar ton adresse e-mail et le détail de la commande, pour le support et les remboursements.</li>
     </ul>
     <p>Tu peux demander l'accès, la rectification ou la suppression de tes données à l'adresse de contact ci-dessus, et saisir la CNIL (cnil.fr) en cas de désaccord.</p>

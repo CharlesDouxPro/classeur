@@ -1,37 +1,18 @@
-"use strict";
+// La fenêtre de classeur : choisir un dossier, suivre l'analyse, montrer le plan, ranger, licence.
+import { $, TOKEN, api, clearMessage, plural, showMessage } from "./api.js";
+import { initAgent, syncAgent } from "./agent.js";
+import { initEditing, updateToolbar } from "./edit.js";
+import { initPreview, syncPreview } from "./preview.js";
+import { renderTree, resetTree } from "./tree.js";
 
-// Le jeton arrive dans le fragment de l'adresse (#t=…), jamais envoyé au serveur par le navigateur.
-// Il est aussitôt retiré de l'adresse (historique, captures d'écran) et gardé pour cet onglet seulement.
-const TOKEN_KEY = "classeur-token";
-const TOKEN = new URLSearchParams(location.hash.slice(1)).get("t") || sessionStorage.getItem(TOKEN_KEY) || "";
-if (TOKEN) sessionStorage.setItem(TOKEN_KEY, TOKEN);
-if (location.hash) history.replaceState(null, "", location.pathname);
 const POLL_MS = 400;
-const $ = (id) => document.getElementById(id);
+const LICENCE_LEAD = "Voir et retoucher le plan est gratuit. Pour l'aperçu net, renommer et appliquer les rangements, colle la clé reçue par courriel après l'achat.";
 
 const ui = {
   status: null,
   shownResult: null,
   pollTimer: null,
 };
-
-// ------------------------------------------------------------------ API
-
-async function api(path, body) {
-  const headers = { "X-Classeur-Token": TOKEN };
-  const options = body === undefined
-    ? { headers }
-    : { method: "POST", headers: { ...headers, "Content-Type": "application/json" }, body: JSON.stringify(body) };
-  let response;
-  try {
-    response = await fetch(path, options);
-  } catch {
-    throw new Error("classeur ne répond plus. Relance l'application.");
-  }
-  const payload = await response.json().catch(() => ({ ok: false, error: `Réponse illisible (${response.status}).` }));
-  if (!payload.ok) throw new Error(payload.error || `Erreur ${response.status}.`);
-  return payload.data;
-}
 
 async function act(button, action) {
   button.disabled = true;
@@ -44,19 +25,6 @@ async function act(button, action) {
     button.disabled = false;
     render(ui.status);
   }
-}
-
-// ------------------------------------------------------------ messages
-
-function showMessage(text, kind = "info") {
-  const box = $("message");
-  box.textContent = text;
-  box.className = kind === "error" ? "message error" : "message";
-  box.hidden = false;
-}
-
-function clearMessage() {
-  $("message").hidden = true;
 }
 
 // --------------------------------------------------------------- rendu
@@ -87,16 +55,24 @@ function render(status) {
 
   $("progress").hidden = !running;
   if (running) {
+    resetTree();
+    ui.shownResult = null;
     $("phase").textContent = job.phase || "Analyse…";
     const read = job.read ? `${job.read} fichier${job.read > 1 ? "s" : ""} lu${job.read > 1 ? "s" : ""}` : "";
     $("current").textContent = [read, job.current].filter(Boolean).join(" · ");
   }
 
+  // Visible avant le rendu : l'arbre se dessine à la largeur réelle de la carte
+  $("result").hidden = job.state !== "done";
   if (job.state === "done" && job.result && job.result !== ui.shownResult) {
     ui.shownResult = job.result;
     renderResult(job.result);
   }
-  $("result").hidden = job.state !== "done";
+  if (job.state === "done" && job.result) {
+    updateToolbar(status);
+    syncPreview(status);
+    syncAgent(status);
+  }
 
   if (job.state === "error" && job.error) showMessage(job.error, "error");
 }
@@ -104,68 +80,25 @@ function render(status) {
 function renderResult(result) {
   const folders = result.folders;
   const parts = [
-    `${result.files} fichier${result.files > 1 ? "s" : ""}`,
-    `${result.moves} déplacement${result.moves > 1 ? "s" : ""}`,
+    plural(result.files, "fichier"),
+    plural(result.moves, "déplacement"),
     `${folders} dossier${folders > 1 ? "s" : ""} principa${folders > 1 ? "ux" : "l"}`,
   ];
   $("summary").textContent = parts.join(" · ");
-
-  $("tree").replaceChildren(folderList(result.tree, true));
+  renderTree(result);
 
   const left = $("left");
-  const kept = result.left_in_place;
-  left.hidden = kept.length === 0;
+  const ignored = result.left_in_place;
+  left.hidden = ignored.length === 0;
   left.querySelector("summary").textContent =
-    `${kept.length} élément${kept.length > 1 ? "s" : ""} laissé${kept.length > 1 ? "s" : ""} en place (projets de code, pages web, identifiants)`;
-  left.querySelector("ul").replaceChildren(...kept.map((path) => item(path)));
-}
-
-// Les noms de fichiers viennent du disque : toujours textContent, jamais innerHTML.
-function folderList(node, isRoot = false) {
-  const list = document.createElement("ul");
-  for (const child of node.folders) list.append(folderItem(child));
-  for (const file of node.files) list.append(fileItem(file));
-  if (isRoot) list.setAttribute("role", "tree");
-  return list;
-}
-
-function folderItem(node) {
-  const details = document.createElement("details");
-  details.open = true;
-  const summary = document.createElement("summary");
-  const name = document.createElement("span");
-  name.textContent = node.name;
-  const count = document.createElement("span");
-  count.className = "count";
-  count.textContent = `${countFiles(node)}`;
-  summary.append(name, count);
-  details.append(summary, folderList(node));
-  return item(details);
-}
-
-function fileItem(file) {
-  const row = document.createElement("div");
-  row.className = "file";
-  const name = document.createElement("span");
-  name.textContent = file.name;
-  row.append(name);
-  if (file.moved) {
-    const was = document.createElement("span");
-    was.className = "was";
-    was.textContent = file.was;
-    row.append(was);
-  }
-  return item(row);
-}
-
-function item(content) {
-  const li = document.createElement("li");
-  li.append(content);
-  return li;
-}
-
-function countFiles(node) {
-  return node.files.length + node.folders.reduce((sum, child) => sum + countFiles(child), 0);
+    `${ignored.length} élément${ignored.length > 1 ? "s" : ""} que classeur ne touche pas (projets de code, pages web, identifiants)`;
+  left.querySelector("ul").replaceChildren(
+    ...ignored.map((path) => {
+      const li = document.createElement("li");
+      li.textContent = path;
+      return li;
+    }),
+  );
 }
 
 // ---------------------------------------------------------- suivi d'état
@@ -223,7 +156,7 @@ $("apply").addEventListener("click", () => {
   const moves = ui.status.job.result.moves;
   const real = ui.status.real_folders ? " Ce sont tes vrais fichiers." : "";
   $("confirm-text").textContent =
-    `classeur va déplacer et renommer ${moves} fichier${moves > 1 ? "s" : ""} dans ${folder()}.${real}`;
+    `classeur va déplacer et renommer ${plural(moves, "fichier")} dans ${folder()}.${real}`;
   $("confirm-dialog").showModal();
 });
 
@@ -251,19 +184,55 @@ $("undo").addEventListener("click", () => {
 
 // -------------------------------------------------------------- licence
 
-function openLicence() {
+/** *reason* remplace le texte d'accueil, par exemple quand on veut renommer sans licence. */
+function openLicence(reason = LICENCE_LEAD) {
+  $("licence-lead").textContent = reason;
   $("licence-error").hidden = true;
   $("licence-key").value = "";
   $("buy").hidden = !ui.status.can_buy;
   $("licence-note").textContent = ui.status.selling
-    ? "La clé s'active une fois, en ligne. Ensuite, classeur marche hors ligne."
+    ? "La clé s'active une seule fois sur cet ordinateur (2 ordinateurs par clé). Ensuite, classeur marche hors ligne."
     : "Prototype : la vente n'est pas encore ouverte. La clé de démonstration est dans le README.";
   $("licence-dialog").showModal();
   $("licence-key").focus();
 }
 
+function openLicenceInfo() {
+  const since = ui.status.licence_since ? new Date(`${ui.status.licence_since}T12:00:00`) : null;
+  const when = since && !Number.isNaN(since.getTime())
+    ? ` depuis le ${since.toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}`
+    : "";
+  $("licence-since").textContent = `classeur est activé sur cet ordinateur${when}. Merci !`;
+  $("release-error").hidden = true;
+  $("licence-info").showModal();
+}
+
 $("licence-badge").addEventListener("click", () => {
-  if (!ui.status.licensed) openLicence();
+  if (ui.status.licensed) openLicenceInfo();
+  else openLicence();
+});
+
+$("release").addEventListener("click", async () => {
+  const button = $("release");
+  button.disabled = true;
+  try {
+    render(await api("/api/licence/release", {}));
+    $("licence-info").close();
+    showMessage("Cet ordinateur est libéré : ta clé peut maintenant s'activer sur un autre.");
+  } catch (error) {
+    $("release-error").textContent = error.message;
+    $("release-error").hidden = false;
+  } finally {
+    button.disabled = false;
+  }
+});
+
+// Liens vers le code et la documentation : le serveur ne connaît que quelques adresses
+document.addEventListener("click", (event) => {
+  const link = event.target.closest("[data-link]");
+  if (!link) return;
+  event.preventDefault();
+  api("/api/link", { name: link.dataset.link }).catch((error) => showMessage(error.message, "error"));
 });
 
 $("licence-cancel").addEventListener("click", () => $("licence-dialog").close());
@@ -277,7 +246,7 @@ $("licence-form").addEventListener("submit", async (event) => {
   try {
     render(await api("/api/licence", { key: $("licence-key").value }));
     $("licence-dialog").close();
-    showMessage("Licence activée, merci ! Tu peux appliquer le rangement.");
+    showMessage("Licence activée, merci ! Aperçu net, renommage et rangement sont ouverts.");
   } catch (error) {
     $("licence-error").textContent = error.message;
     $("licence-error").hidden = false;
@@ -287,6 +256,10 @@ $("licence-form").addEventListener("submit", async (event) => {
 });
 
 // ---------------------------------------------------------------- départ
+
+initEditing({ getStatus: () => ui.status, render, openLicence });
+initPreview({ openLicence });
+initAgent({ render, openLicence });
 
 if (!TOKEN) {
   showMessage("Ouvre classeur depuis l'application : cette adresse n'a pas de jeton.", "error");

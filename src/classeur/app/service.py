@@ -17,13 +17,18 @@ from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from classeur import agent as agent_mod
+from classeur import draft as draft_mod
 from classeur import pipeline
 from classeur import plan as plan_mod
+from classeur import preview as preview_mod
 from classeur import sandbox as sandbox_mod
 from classeur.app import licence as licence_mod
-from classeur.organize import Placement
+from classeur.app.agent_desk import STALE as AGENT_STALE
+from classeur.app.agent_desk import AgentDesk, AgentDeskError
 from classeur.safety import (
     UnsafePathError,
+    ensure_inside,
     require_app_sandbox,
     require_folder,
     require_sandbox,
@@ -38,11 +43,22 @@ SANDBOX_ONLY_ENV = "CLASSEUR_SANDBOX_ONLY"  # "1" : l'appli ne range que des bac
 CHECKOUT_ENV = "CLASSEUR_CHECKOUT_URL"
 CHECKOUT_URL = ""  # lien de paiement Polar (Produits → Lien de paiement), à remplir au lancement
 DEMO_FOLDER = "bac-de-demonstration"
+# Les seules adresses que la page peut faire ouvrir dans le navigateur
+LINKS = {
+    "code": "https://github.com/CharlesDouxPro/classeur",
+    "agent": "https://getclasseur.com/agent",
+}
 SANDBOX_ONLY = (
     "Ici, classeur ne range que des bacs à sable (des dossiers de test faits de copies). "
     "Clique sur « Créer un bac de démonstration » pour essayer."
 )
 LICENCE_NEEDED = "Appliquer le rangement demande une licence. Voir le plan reste gratuit."
+RENAME_NEEDS_LICENCE = "Renommer demande une licence. Déplacer et regrouper restent gratuits."
+NO_PLAN = "Analyse d'abord un dossier : les retouches portent sur son plan."
+MAX_HISTORY = 50  # retouches qu'on peut annuler une à une
+UNKNOWN_FILE = "Fichier introuvable dans le plan : relance l'analyse."
+NOT_OPENED = "Par sécurité, classeur n'ouvre que les documents et les images. Utilise « {reveal} »."
+AGENT_NEEDS_LICENCE = "L'agent classeur vient avec la licence. Voir et retoucher le plan restent gratuits."
 # Une seule action à la fois : un double-clic ne doit jamais lancer deux rangements
 BUSY = {"running": "Une analyse est en cours.", "applying": "Un rangement est en cours."}
 APPLY_STOPPED = (
@@ -78,6 +94,18 @@ def app_dir() -> Path:
     return Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "classeur"
 
 
+@dataclass(frozen=True)
+class Editing:
+    """Le plan retouchable du dossier analysé : brouillon, plan proposé, historique, fichiers lus."""
+
+    root: Path
+    draft: draft_mod.Draft
+    original: draft_mod.Draft
+    history: tuple[draft_mod.Draft, ...]
+    records: tuple[Record, ...]
+    ignored: tuple[str, ...]
+
+
 class Service:
     def __init__(
         self,
@@ -88,6 +116,7 @@ class Service:
         background: bool = True,
         real_folders: bool | None = None,
         models: bool | None = None,
+        agent: AgentDesk | None = None,
     ) -> None:
         self.directory = directory
         self._demo = directory / DEMO_FOLDER
@@ -102,6 +131,8 @@ class Service:
         self._lock = threading.Lock()
         self._job = Job()
         self._root: Path | None = None
+        self._editing: Editing | None = None
+        self._agent = agent or AgentDesk(directory, background=background)
 
     # ----------------------------------------------------------------- état
 
@@ -111,11 +142,14 @@ class Service:
 
     def status(self) -> dict[str, Any]:
         with self._lock:
-            job, root = self._job, self._root
+            job, root, editing = self._job, self._root, self._editing
+        licence = licence_mod.current(self.directory)
         return {
             "job": asdict(job),
+            "agent": self._agent.status(editing.draft if editing else None),
             "folder": str(root) if root else None,
-            "licensed": licence_mod.current(self.directory) is not None,
+            "licensed": licence is not None,
+            "licence_since": licence.activated_at[:10] if licence else None,
             "selling": self.vendor.configured,
             "can_buy": bool(self.checkout_url),
             "can_browse": self._pick_folder is not None,
@@ -124,7 +158,7 @@ class Service:
         }
 
     def revalidate_licence(self) -> None:
-        """Au démarrage : retire une clé révoquée ou remboursée (hors ligne, rien ne change)."""
+        """Au démarrage, au plus une fois par mois : retire une clé révoquée ou remboursée."""
         licence_mod.revalidate(self.directory, self.vendor)
 
     # -------------------------------------------------------------- analyse
@@ -137,6 +171,7 @@ class Service:
             self._refuse_if_busy()
             self._job = Job(state="running", phase="Lecture des fichiers")
             self._root = root
+            self._editing = None
         if not self._background:
             self._analyse(root, use_models)
             return self.status()
@@ -175,7 +210,12 @@ class Service:
             noms="llm" if use_models else "heuristic",
         )
         the_plan.save(root)
-        return plan_tree(root, records, placements, ignored)
+        draft = draft_mod.from_analysis(root, records, placements)
+        left = tuple(sorted(path.relative_to(root).as_posix() for path in ignored))
+        editing = Editing(root, draft, draft, (), tuple(records), left)
+        with self._lock:
+            self._editing = editing
+        return _result(editing)
 
     def _reading(self, relative: str) -> None:
         with self._lock:
@@ -217,6 +257,8 @@ class Service:
             after = Job(state="error", error=APPLY_STOPPED.format(error="arrêt inattendu"))
             report = plan_mod.apply(root, the_plan, real_folder=self.real_folders, demo=self._demo)
             after = Job()  # le plan est consommé : une nouvelle analyse repart de zéro
+            with self._lock:
+                self._editing = None
         except (OSError, ValueError) as error:
             logger.exception("Rangement de %s interrompu", root)
             after = Job(state="error", error=APPLY_STOPPED.format(error=error))
@@ -241,6 +283,178 @@ class Service:
             self._set_job(after)
         return {"restored": restored}
 
+    # ------------------------------------------------- retoucher le plan
+
+    def edit_plan(self, raw: Any) -> dict[str, Any]:
+        """Une retouche (glisser-déposer, menu, agent) ; renommer demande une licence."""
+        try:
+            edit = draft_mod.parse_edit(raw)
+        except draft_mod.DraftError as error:
+            raise ServiceError(str(error)) from error
+        if edit.op in draft_mod.PAID_OPS and licence_mod.current(self.directory) is None:
+            raise ServiceError(RENAME_NEEDS_LICENCE)
+        self._change_plan(lambda editing: _with_draft(editing, draft_mod.apply_edit(editing.draft, edit)))
+        return self.status()
+
+    def undo_edit(self) -> dict[str, Any]:
+        self._change_plan(_undo_one)
+        return self.status()
+
+    def reset_plan(self) -> dict[str, Any]:
+        self._change_plan(lambda editing: _with_draft(editing, editing.original))
+        return self.status()
+
+    def _change_plan(self, change: Callable[[Editing], Editing]) -> None:
+        """Applique *change* au plan affiché et réécrit plan.json ; rien ne touche les fichiers."""
+        with self._lock:
+            self._refuse_if_busy()
+            editing = self._editing
+            if editing is None or self._job.state != "done":
+                raise ServiceError(NO_PLAN)
+            try:
+                changed = change(editing)
+            except draft_mod.DraftError as error:
+                raise ServiceError(str(error)) from error
+            if changed is editing:
+                return
+            try:
+                draft_mod.to_plan(changed.draft).save(changed.root)
+            except OSError as error:
+                logger.exception("Plan retouché impossible à enregistrer dans %s", changed.root)
+                raise ServiceError(f"Impossible d'enregistrer le plan : {error}") from error
+            self._editing = changed
+            self._job = replace(self._job, result=_result(changed))
+
+    # ------------------------------------------- aperçu, ouvrir, montrer
+
+    def preview(self, file_id: Any) -> dict[str, Any]:
+        """L'aperçu d'un fichier du plan : net avec la licence, flouté sans (aucun appel réseau)."""
+        entry, record, path = self._plan_file(file_id)
+        locked = licence_mod.current(self.directory) is None
+        text = str((record.extraction or {}).get("text") or "")
+        shown = preview_mod.make(path, record.kind, text, locked)
+        return {
+            "id": entry.id,
+            "name": entry.name,
+            "was": entry.src,
+            "kept": entry.kept,
+            "kind": record.kind,
+            "size": record.size,
+            "date": (record.fiche or {}).get("date"),
+            "doc_type": entry.doc_type,
+            "image": shown.image,
+            "lines": list(shown.lines),
+            "note": shown.note,
+            "locked": shown.locked,
+            "can_open": preview_mod.can_open(path, record.ext_mismatch),
+            "reveal_label": preview_mod.REVEAL_LABEL,
+        }
+
+    def open_file(self, file_id: Any) -> dict[str, Any]:
+        """Ouvre un document ou une image du plan avec l'application par défaut ; jamais un script."""
+        _, record, path = self._plan_file(file_id)
+        if not preview_mod.can_open(path, record.ext_mismatch):
+            raise ServiceError(NOT_OPENED.format(reveal=preview_mod.REVEAL_LABEL))
+        self._system(preview_mod.open_with_default, path, "Impossible d'ouvrir ce fichier")
+        return {"opened": True}
+
+    def reveal(self, file_id: Any) -> dict[str, Any]:
+        _, _, path = self._plan_file(file_id)
+        self._system(preview_mod.reveal, path, "Impossible de montrer ce fichier")
+        return {"shown": True}
+
+    def _plan_file(self, file_id: Any) -> tuple[draft_mod.Entry, Record, Path]:
+        """Le fichier *file_id* du plan affiché et son chemin réel, vérifié dans le dossier analysé."""
+        with self._lock:
+            editing, state = self._editing, self._job.state
+        if editing is None or state != "done":
+            raise ServiceError(NO_PLAN)
+        if type(file_id) is not int or not 0 <= file_id < len(editing.draft.entries):
+            raise ServiceError(UNKNOWN_FILE)
+        entry = editing.draft.entries[file_id]
+        try:
+            path = ensure_inside(editing.root, editing.root / entry.src)
+        except UnsafePathError as error:
+            raise ServiceError(str(error)) from error
+        if not path.is_file():
+            raise ServiceError("Ce fichier n'est plus là : relance l'analyse.")
+        return entry, editing.records[file_id], path
+
+    @staticmethod
+    def _system(action: Callable[[Path], None], path: Path, failure: str) -> None:
+        try:
+            action(path)
+        except OSError as error:
+            logger.warning("%s : %s (%s)", failure, path.name, error)
+            raise ServiceError(f"{failure}.") from error
+
+    # ---- agent ---------------------------------------------------------
+    # L'agent classeur (agent.py, agent_install.py, agent_desk.py) : avec la licence, une demande
+    # en français devient une proposition de retouches, appliquée d'un clic par _change_plan.
+
+    def install_agent(self) -> dict[str, Any]:
+        self._need_licence_for_agent()
+        if not self._agent.engine:
+            raise ServiceError("L'agent n'est pas inclus dans cette version de classeur.")
+        self._agent.install()
+        return self.status()
+
+    def cancel_agent_install(self) -> dict[str, Any]:
+        self._agent.cancel()
+        return self.status()
+
+    def remove_agent(self) -> dict[str, Any]:
+        try:
+            self._agent.remove()
+        except AgentDeskError as error:
+            raise ServiceError(str(error)) from error
+        return self.status()
+
+    def ask_agent(self, request: Any, selected: Any) -> dict[str, Any]:
+        self._need_licence_for_agent()
+        with self._lock:
+            self._refuse_if_busy()
+            editing = self._editing if self._job.state == "done" else None
+        if editing is None:
+            raise ServiceError(NO_PLAN)
+        try:
+            self._agent.ask(editing.draft, selected, request)
+        except AgentDeskError as error:
+            raise ServiceError(str(error)) from error
+        return self.status()
+
+    def confirm_agent(self) -> dict[str, Any]:
+        """Applique la proposition d'un bloc (une seule étape à annuler), si le plan n'a pas changé."""
+        self._need_licence_for_agent()
+        with self._lock:
+            current = self._editing.draft if self._editing else None
+        if current is None:
+            raise ServiceError(NO_PLAN)
+        try:
+            proposal, base = self._agent.take(current)
+        except AgentDeskError as error:
+            raise ServiceError(str(error)) from error
+
+        def apply(editing: Editing) -> Editing:
+            if editing.draft != base:
+                raise draft_mod.DraftError(AGENT_STALE)
+            return _with_draft(editing, agent_mod.apply_all(editing.draft, proposal.edits))
+
+        try:
+            self._change_plan(apply)
+        except ServiceError:
+            self._agent.give_back(proposal, base)  # plan inchangé : la proposition reste (ou devient périmée)
+            raise
+        return self.status()
+
+    def dismiss_agent(self) -> dict[str, Any]:
+        self._agent.dismiss()
+        return self.status()
+
+    def _need_licence_for_agent(self) -> None:
+        if licence_mod.current(self.directory) is None:
+            raise ServiceError(AGENT_NEEDS_LICENCE)
+
     # -------------------------------------------------- licence et achat
 
     def activate(self, key: str) -> dict[str, Any]:
@@ -249,6 +463,21 @@ class Service:
         except licence_mod.LicenceError as error:
             raise ServiceError(str(error)) from error
         return self.status()
+
+    def release_licence(self) -> dict[str, Any]:
+        """Libère cet ordinateur : la clé pourra être activée sur un autre."""
+        try:
+            licence_mod.release(self.directory, self.vendor)
+        except licence_mod.LicenceError as error:
+            raise ServiceError(str(error)) from error
+        return self.status()
+
+    def open_link(self, name: str) -> dict[str, Any]:
+        url = LINKS.get(name)
+        if url is None:
+            raise ServiceError("Lien inconnu.")
+        webbrowser.open(url)
+        return {"opened": True}
 
     def buy(self) -> dict[str, Any]:
         if not self.checkout_url:
@@ -304,46 +533,27 @@ def _load_plan(root: Path) -> plan_mod.Plan:
 
 
 # --------------------------------------------------------------------------
-# L'arbre du plan, pour l'affichage
+# Le plan retouchable
 # --------------------------------------------------------------------------
 
 
-def plan_tree(root: Path, records: list[Record], placements: list[Placement], ignored: list[Path]) -> dict[str, Any]:
-    """Le rangement proposé, dossier par dossier : nouveaux noms et anciens chemins."""
-    entries = [
-        (placement.folder, {"name": placement.name, "was": record.path, "moved": _target(placement) != record.path})
-        for record, placement in zip(records, placements, strict=True)
-    ]
-    tree = _node("", entries)
-    return {
-        "root": root.name,
-        "tree": tree,
-        "files": len(entries),
-        "moves": sum(1 for _, entry in entries if entry["moved"]),
-        "folders": len(tree["folders"]),
-        "left_in_place": sorted(path.relative_to(root).as_posix() for path in ignored),
+def _result(editing: Editing) -> dict[str, Any]:
+    """Ce que la fenêtre affiche : l'arbre du brouillon et ce qu'on peut annuler."""
+    return draft_mod.tree(editing.draft) | {
+        "left_in_place": list(editing.ignored),
+        "edited": editing.draft != editing.original,
+        "can_undo_edit": bool(editing.history),
     }
 
 
-def _target(placement: Placement) -> str:
-    return f"{placement.folder}/{placement.name}" if placement.folder else placement.name
+def _with_draft(editing: Editing, draft: draft_mod.Draft) -> Editing:
+    if draft == editing.draft:
+        return editing
+    history = (*editing.history, editing.draft)[-MAX_HISTORY:]
+    return replace(editing, draft=draft, history=history)
 
 
-def _node(prefix: str, entries: list[tuple[str, dict[str, Any]]]) -> dict[str, Any]:
-    files = sorted((entry for folder, entry in entries if folder == prefix), key=lambda e: e["name"].lower())
-    children = sorted({_child(prefix, folder) for folder, _ in entries if _is_below(prefix, folder)}, key=str.lower)
-    return {
-        "name": prefix.rsplit("/", 1)[-1],
-        "files": files,
-        "folders": [_node(child, entries) for child in children],
-    }
-
-
-def _is_below(prefix: str, folder: str) -> bool:
-    return folder != prefix and (not prefix or folder.startswith(prefix + "/"))
-
-
-def _child(prefix: str, folder: str) -> str:
-    rest = folder[len(prefix) + 1 :] if prefix else folder
-    first = rest.split("/", 1)[0]
-    return f"{prefix}/{first}" if prefix else first
+def _undo_one(editing: Editing) -> Editing:
+    if not editing.history:
+        raise draft_mod.DraftError("Aucune modification à annuler.")
+    return replace(editing, draft=editing.history[-1], history=editing.history[:-1])
