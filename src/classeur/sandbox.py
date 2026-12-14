@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import os
 import random
+import re
 import shutil
+import zipfile
 from collections.abc import Iterator
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -480,11 +482,35 @@ def _font_path() -> str | None:
     return next((p for p in FONT_CANDIDATES if Path(p).is_file()), None)
 
 
+# Le corpus est déterministe : mêmes octets à chaque création (dates internes et horodatages
+# des archives fixés), pour que les plans de référence des tests restent comparables.
+CORPUS_DATE = datetime(2025, 5, 2, 10, 0, tzinfo=UTC)
+
+
+_CORE_DATES = re.compile(rb"(<dcterms:(?:created|modified)\b[^>]*>)[^<]*(</dcterms:)")
+
+
+def _freeze_zip(path: Path) -> None:
+    """Réécrit l'archive *path* (docx, xlsx, pptx) avec des horodatages fixes."""
+    with zipfile.ZipFile(path) as source:
+        entries = [(info, source.read(info)) for info in source.infolist()]
+    stamp = CORPUS_DATE.timetuple()[:6]
+    with zipfile.ZipFile(path, "w") as target:
+        for info, data in entries:
+            if info.filename == "docProps/core.xml":  # openpyxl date « modified » à l'enregistrement
+                data = _CORE_DATES.sub(rb"\g<1>" + CORPUS_DATE.strftime("%Y-%m-%dT%H:%M:%SZ").encode() + rb"\g<2>", data)
+            frozen = zipfile.ZipInfo(info.filename, date_time=stamp)
+            frozen.compress_type = info.compress_type
+            frozen.external_attr = info.external_attr
+            target.writestr(frozen, data)
+
+
 def _pdf(path: Path, text: str, *, title: str | None = None) -> None:
     from fpdf import FPDF
     from fpdf.enums import XPos, YPos
 
     pdf = FPDF(format="A4")
+    pdf.set_creation_date(CORPUS_DATE)
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
     font = _font_path()
@@ -518,7 +544,7 @@ def _scanned_pdf(path: Path, text: str) -> None:
     page = _render_text_image(text, (1240, 1754), 26)
     page = page.rotate(0.8, fillcolor="white", resample=Image.Resampling.BICUBIC)
     page = page.filter(ImageFilter.GaussianBlur(0.6)).convert("L")
-    page.save(path, "PDF", resolution=150)
+    page.save(path, "PDF", resolution=150, creationDate=CORPUS_DATE.timetuple(), modDate=CORPUS_DATE.timetuple())
 
 
 def _screenshot(path: Path) -> None:
@@ -565,7 +591,9 @@ def _docx(path: Path, heading: str, paragraphs: list[str]) -> None:
     for paragraph in paragraphs:
         doc.add_paragraph(paragraph)
     doc.core_properties.author = "Camille Martin"
+    doc.core_properties.created = doc.core_properties.modified = CORPUS_DATE.replace(tzinfo=None)
     doc.save(str(path))
+    _freeze_zip(path)
 
 
 def _pptx(path: Path) -> None:
@@ -582,7 +610,9 @@ def _pptx(path: Path) -> None:
         slide = prs.slides.add_slide(prs.slide_layouts[0 if i == 0 else 1])
         slide.shapes.title.text = title
         slide.placeholders[1].text = body
+    prs.core_properties.created = prs.core_properties.modified = CORPUS_DATE.replace(tzinfo=None)
     prs.save(str(path))
+    _freeze_zip(path)
 
 
 def _xlsx(path: Path) -> None:
@@ -603,4 +633,6 @@ def _xlsx(path: Path) -> None:
     ]
     for row in rows:
         ws.append(row)
+    wb.properties.created = wb.properties.modified = CORPUS_DATE.replace(tzinfo=None)
     wb.save(str(path))
+    _freeze_zip(path)
