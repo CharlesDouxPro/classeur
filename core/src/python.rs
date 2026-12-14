@@ -16,8 +16,8 @@ type PyHashed = (u64, i64, i64, i64, i64, String);
 /// (taille, mtime_ns, ctime_ns, inode, appareil) : l'état d'un fichier, comme l'index le garde.
 type PyStamp = (u64, i64, i64, i64, i64);
 
-/// (fichiers à analyser, éléments laissés en place), dans l'ordre de l'ancien parcours Python.
-/// *known* : l'état des fichiers analysés au dernier passage, qui ne sont pas rouverts s'ils n'ont
+/// (fichiers à analyser, éléments laissés en place, état de chaque fichier pris avant de le flairer,
+/// ou None), dans l'ordre de l'ancien parcours Python. *known* : l'état des fichiers analysés au dernier passage, qui ne sont pas rouverts s'ils n'ont
 /// pas changé (voir `walk::Known`).
 #[pyfunction]
 #[pyo3(name = "walk", signature = (root, known = None))]
@@ -25,14 +25,19 @@ fn py_walk(
     py: Python<'_>,
     root: PathBuf,
     known: Option<Vec<PyStamp>>,
-) -> (Vec<PathBuf>, Vec<PathBuf>) {
+) -> (Vec<PathBuf>, Vec<PathBuf>, Vec<Option<PyStamp>>) {
     let known: walk::Known = known
         .unwrap_or_default()
         .into_iter()
         .map(stamp_from_py)
         .collect();
     let walked = py.detach(|| walk::walk(&root, &known));
-    (walked.files, walked.ignored)
+    let stamps = walked
+        .stamps
+        .into_iter()
+        .map(|s| s.map(stamp_to_py))
+        .collect();
+    (walked.files, walked.ignored, stamps)
 }
 
 /// Vrai pour un dossier à garder entier : paquet macOS, bibliothèque, projet de code.
@@ -88,13 +93,17 @@ fn stamp_from_py((size, mtime_ns, ctime_ns, inode, dev): PyStamp) -> Stamp {
 }
 
 fn to_py(Hashed { stamp, sha256 }: Hashed) -> PyHashed {
+    let (size, mtime_ns, ctime_ns, inode, dev) = stamp_to_py(stamp);
+    (size, mtime_ns, ctime_ns, inode, dev, sha256)
+}
+
+fn stamp_to_py(stamp: Stamp) -> PyStamp {
     (
         stamp.size,
         stamp.mtime_ns,
         stamp.ctime_ns,
         stamp.inode.cast_signed(),
         stamp.dev.cast_signed(),
-        sha256,
     )
 }
 

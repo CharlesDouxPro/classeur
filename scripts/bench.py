@@ -59,6 +59,7 @@ def _documents(base: Path, lots: int, results: dict[str, Any]) -> list[scan_mod.
             target = root / f"lot-{lot:03d}" / source.relative_to(template)
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(source.read_bytes() + _unique_tail(source, lot))
+    _settle()
     runner, backend = pipeline.fiche_runner("heuristic")
 
     files, _ = _timed(results, "documents : parcours", lambda: scan_mod.walk(root))
@@ -78,6 +79,7 @@ def _tree(base: Path, count: int, results: dict[str, Any]) -> None:
         folder = root / f"a{i // 10_000:02d}" / f"b{i // 1_000 % 10:02d}" / f"c{i // 100 % 10:02d}"
         folder.mkdir(parents=True, exist_ok=True)
         (folder / f"note-{i:06d}.txt").write_text(f"Note numéro {i}\n" * 8, encoding="utf-8")
+    _settle()
     runner, backend = pipeline.fiche_runner("heuristic")
     _timed(results, f"arbre : parcours ({count} fichiers)", lambda: scan_mod.walk(root))
     _timed(results, "arbre : lecture à froid", lambda: scan_mod.scan(root, runner, backend))
@@ -93,6 +95,12 @@ def _grouping(records: list[scan_mod.Record], count: int, results: dict[str, Any
     _timed(results, "regroupement : groupes", lambda: organize.cluster(vectors, organize.THRESHOLDS["tfidf"][0]))
     results["regroupement : pic de mémoire (Mo)"] = round(tracemalloc.get_traced_memory()[1] / 1e6)
     tracemalloc.stop()
+
+
+def _settle() -> None:
+    """Attend que les fichiers créés à l'instant ne soient plus « trop récents » pour l'index
+    (`scan.RACY_WINDOW_NS`) : un vrai classeur n'est pas écrit juste avant d'être analysé."""
+    time.sleep(scan_mod.RACY_WINDOW_NS / 1e9)
 
 
 def _timed(results: dict[str, Any], name: str, action: Callable[[], Any]) -> Any:

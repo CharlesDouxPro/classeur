@@ -4,7 +4,7 @@
 //! son inode et son disque sont ceux qu'on connaît : la date de changement d'état (`ctime`)
 //! trahit aussi une réécriture qui a remis l'ancienne date de modification (`cp -p`, `rsync -t`).
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 
@@ -82,7 +82,7 @@ fn stat_or_hash(path: &Path, known: Option<&Hashed>) -> io::Result<Hashed> {
 /// Lit *path* et rend son empreinte, avec l'état pris sur le fichier ouvert : si le fichier
 /// change pendant la lecture, l'état enregistré est l'ancien, et il sera relu la prochaine fois.
 pub fn hash(path: &Path) -> io::Result<Hashed> {
-    let mut file = File::open(path)?;
+    let mut file = crate::open_regular(path)?;
     let stamp = stamp_of(&file.metadata()?);
     let mut digest = Sha256::new();
     let mut chunk = vec![0; CHUNK_BYTES];
@@ -106,15 +106,24 @@ fn stamp_of(meta: &fs::Metadata) -> Stamp {
     const NS: i64 = 1_000_000_000;
     Stamp {
         size: meta.len(),
-        mtime_ns: meta.mtime() * NS + meta.mtime_nsec(),
-        ctime_ns: meta.ctime() * NS + meta.ctime_nsec(),
+        // une date hors de 1678–2262 (archive, clé FAT) sature au lieu de déborder
+        mtime_ns: meta
+            .mtime()
+            .saturating_mul(NS)
+            .saturating_add(meta.mtime_nsec()),
+        ctime_ns: meta
+            .ctime()
+            .saturating_mul(NS)
+            .saturating_add(meta.ctime_nsec()),
         inode: meta.ino(),
         dev: meta.dev(),
     }
 }
 
 /// Sans inode stable dans la bibliothèque standard (Windows) : taille et dates seulement, la date
-/// de création tenant lieu de `ctime`, comme `st_ctime` en Python sous Windows.
+/// de création tenant lieu de `ctime`, comme `st_ctime` en Python sous Windows. Un fichier réécrit
+/// en gardant sa taille et sa date de modification y garde donc son ancienne empreinte, comme
+/// avec l'ancien code Python ; le parcours, lui, ne fait jamais confiance à un état sans inode.
 #[cfg(not(unix))]
 fn stamp_of(meta: &fs::Metadata) -> Stamp {
     use std::time::{SystemTime, UNIX_EPOCH};

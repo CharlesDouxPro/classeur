@@ -41,7 +41,7 @@ def test_native_walk_matches_the_python_walk_on_random_trees(tmp_path: Path) -> 
         root.mkdir()
         locked = _grow(random.Random(seed), root)
         try:
-            assert classeur_core.walk(root) == reference.walk(root), f"graine {seed}"
+            assert classeur_core.walk(root)[:2] == reference.walk(root), f"graine {seed}"
             for path in _everything(root):
                 assert classeur_core.is_atomic_dir(path) == reference.is_atomic_dir(path), (seed, path)
                 if not os.path.isdir(path):  # un lien vers un dossier fermé : pas une erreur
@@ -53,7 +53,7 @@ def test_native_walk_matches_the_python_walk_on_random_trees(tmp_path: Path) -> 
 
 def test_native_walk_matches_the_python_walk_on_this_repository() -> None:
     repository = Path(__file__).resolve().parents[1]
-    assert classeur_core.walk(repository) == reference.walk(repository)
+    assert classeur_core.walk(repository)[:2] == reference.walk(repository)
 
 
 def _grow(rng: random.Random, root: Path) -> list[Path]:

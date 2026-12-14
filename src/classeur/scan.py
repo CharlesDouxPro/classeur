@@ -24,6 +24,7 @@ import json
 import multiprocessing
 import os
 import sqlite3
+import time
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import FIRST_COMPLETED, Future, ProcessPoolExecutor, wait
 from dataclasses import dataclass
@@ -56,6 +57,9 @@ Stamped = tuple[int, int, int, int, int, str]
 # L'index retient avec quelle règle les contenus ont été flairés (identifiants) : avec la même, un
 # fichier analysé qui n'a pas changé n'est pas rouvert par le parcours
 SECRET_RULES_KEY = "secret_content_rules"
+# Un état plus récent que ça au début du passage n'est pas retenu : sur un disque aux dates
+# grossières (FAT : 2 s), une modification dans la même seconde garderait le même état
+RACY_WINDOW_NS = 2_000_000_000
 
 
 @dataclass
@@ -153,7 +157,8 @@ def walk(
     *known* : l'état (taille, mtime_ns, ctime_ns, inode, appareil) de fichiers déjà analysés avec
     la règle actuelle ; ceux qui n'ont pas changé ne sont pas rouverts pour y flairer des identifiants.
     """
-    return classeur_core.walk(root, known)
+    files, ignored, _ = classeur_core.walk(root, known)
+    return files, ignored
 
 
 def scan(
@@ -173,11 +178,13 @@ def scan(
     by_path = {row["path"]: row for row in rows}
     trusted = index.meta(SECRET_RULES_KEY) == classeur_core.SECRET_CONTENT_RULES
     known = [stamped[:5] for row in rows if (stamped := _stamp(row))] if trusted else None
-    files, ignored = walk(root, known)
+    started = time.time_ns()
+    files, ignored, sniffed = classeur_core.walk(root, known)
     relatives = _relatives(files, root)
     stamps = classeur_core.stat_and_hash(files, [_stamp(by_path.get(relative)) for relative in relatives])
+    kept = [_kept(before, now, started) for before, now in zip(sniffed, stamps, strict=True)]
 
-    slots, unread, changed = _reuse(relatives, stamps, rows)
+    slots, unread, changed = _reuse(relatives, stamps, kept, rows)
     paths = [files[i] for _, i in unread]
     for n, read in _read_all(paths, root, progress):
         slot, i = unread[n]
@@ -203,7 +210,7 @@ def scan(
                 record.fiche_backend = backend_name
                 changed.add(record.path)
 
-    stamp_of = dict(zip(relatives, stamps, strict=True))
+    stamp_of = dict(zip(relatives, kept, strict=True))
     for record in records:
         if record.path in changed:  # un dossier intact ne réécrit rien
             index.upsert(record, stamp_of[record.path])
@@ -227,11 +234,23 @@ def _relatives(files: list[Path], root: Path) -> list[str]:
     return relatives if os.sep == "/" else [relative.replace(os.sep, "/") for relative in relatives]
 
 
+def _kept(sniffed: tuple[int, int, int, int, int] | None, hashed: Stamped, started: int) -> Stamped | None:
+    """L'état à retenir dans l'index : celui que le parcours a pris avant de flairer le fichier,
+    s'il n'a pas bougé jusqu'à l'empreinte et n'est pas trop récent ; sinon rien, et le fichier
+    sera relu et flairé au prochain passage."""
+    if sniffed is None or tuple(hashed[:5]) != tuple(sniffed):
+        return None  # changé pendant le passage
+    if max(hashed[1], hashed[2]) >= started - RACY_WINDOW_NS:
+        return None
+    return hashed
+
+
 def _reuse(
-    relatives: list[str], stamps: list[Stamped], rows: list[sqlite3.Row]
+    relatives: list[str], stamps: list[Stamped], kept: list[Stamped | None], rows: list[sqlite3.Row]
 ) -> tuple[list[Record | None], list[tuple[int, int]], set[str]]:
     """Reprend de l'index ce qui est déjà lu : (enregistrements à leur place, None pour ceux à lire ;
-    (place, rang dans *relatives*) de ceux à lire ; chemins à réécrire dans l'index)."""
+    (place, rang dans *relatives*) de ceux à lire ; chemins à réécrire dans l'index). *kept* : les
+    états à retenir (`_kept`)."""
     by_path = {row["path"]: row for row in rows}
     by_sha: dict[str, sqlite3.Row] = {}
     for row in rows:
@@ -245,7 +264,7 @@ def _reuse(
         if reused is None:
             unread.append((len(slots), i))
             changed.add(relative)
-        elif reused.path != relative or _stamp(by_path.get(relative)) != stamped:
+        elif reused.path != relative or _stamp(by_path.get(relative)) != kept[i]:
             changed.add(relative)  # déplacé, ou même contenu sous un autre état
         if reused is not None:
             reused.path = relative

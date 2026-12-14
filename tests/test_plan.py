@@ -9,6 +9,7 @@ import classeur_core
 import pytest
 
 from classeur import extract as extract_mod
+from classeur import scan as scan_mod
 from classeur.embed import TfidfEmbedder, document_text
 from classeur.organize import Placement, organize
 from classeur.plan import Move, Plan, apply, build, undo
@@ -17,6 +18,13 @@ from classeur.scan import SECRET_RULES_KEY, STAMP_COLUMNS, Index, Record, scan
 from classeur.understand import heuristic
 
 from .conftest import snapshot
+
+
+@pytest.fixture
+def settled(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Les fichiers du bac à sable viennent d'être copiés : sans ça, leur état serait trop récent
+    pour être retenu (`RACY_WINDOW_NS`), comme celui de vrais fichiers modifiés à l'instant."""
+    monkeypatch.setattr(scan_mod, "RACY_WINDOW_NS", 0)
 
 
 def _plan(sandbox: Path) -> tuple[list[Record], list[Placement], Plan]:
@@ -127,6 +135,7 @@ def test_rescan_rereads_files_when_the_extractor_changes(sandbox: Path, monkeypa
     assert len(read) == count  # extracteur corrigé : tout est relu
 
 
+@pytest.mark.usefixtures("settled")
 def test_rescan_of_an_untouched_folder_neither_hashes_nor_rewrites(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -148,6 +157,7 @@ def test_rescan_of_an_untouched_folder_neither_hashes_nor_rewrites(
     assert written == []  # rien n'a bougé : l'index n'est pas réécrit
 
 
+@pytest.mark.usefixtures("settled")
 def test_the_walk_skips_known_files_only_under_the_same_secret_rule(
     sandbox: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -171,6 +181,7 @@ def test_the_walk_skips_known_files_only_under_the_same_secret_rule(
     assert given == [len(records), None, len(records)]
 
 
+@pytest.mark.usefixtures("settled")
 def test_an_index_from_a_previous_version_is_upgraded_without_rereading(sandbox: Path) -> None:
     scan(sandbox)
     with closing(sqlite3.connect(sandbox / STATE_DIR / "index.db")) as db:
@@ -184,6 +195,35 @@ def test_an_index_from_a_previous_version_is_upgraded_without_rereading(sandbox:
     assert read == []  # reconnus par leur empreinte, comme avant
     with closing(sqlite3.connect(sandbox / STATE_DIR / "index.db")) as db:
         assert db.execute("select count(*) from files where mtime_ns is null").fetchone() == (0,)
+
+
+def test_a_file_just_modified_keeps_no_state(sandbox: Path) -> None:
+    scan(sandbox)  # tout vient d'être copié dans le bac à sable
+
+    with closing(sqlite3.connect(sandbox / STATE_DIR / "index.db")) as db:
+        assert db.execute("select count(*) from files where mtime_ns is not null").fetchone() == (0,)
+
+
+def test_a_file_changed_during_the_scan_is_sniffed_again_next_time(
+    sandbox: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # disque dont l'horloge retarde (partage réseau) : les dates ne disent rien de récent, seul
+    # l'état pris avant le flair protège
+    monkeypatch.setattr(scan_mod, "RACY_WINDOW_NS", -(10**18))
+    records, _ = scan(sandbox)
+    target = sandbox / next(r.path for r in records if r.path.endswith((".md", ".txt")))
+    hash_files = classeur_core.stat_and_hash
+
+    def rewritten_meanwhile(paths, states):  # entre le flair du parcours et l'empreinte
+        target.write_text("-----BEGIN OPENSSH PRIVATE KEY-----\n", encoding="utf-8")
+        monkeypatch.setattr(classeur_core, "stat_and_hash", hash_files)
+        return hash_files(paths, states)
+
+    monkeypatch.setattr(classeur_core, "stat_and_hash", rewritten_meanwhile)
+    scan(sandbox)
+    _, ignored = scan(sandbox)
+
+    assert target in ignored  # son nouvel état n'a pas été retenu comme « sans identifiants »
 
 
 def test_a_file_rewritten_with_its_old_date_is_read_again(sandbox: Path) -> None:

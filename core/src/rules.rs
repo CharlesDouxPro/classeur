@@ -4,7 +4,6 @@
 //! jusqu'aux classes de caractères : en Python, `\s` compte aussi `\x1c`–`\x1f`, et `\w` (donc
 //! `\b`) suit lettres et chiffres Unicode, d'où les classes `PY_*` ci-dessous.
 
-use std::fs::{self, File};
 use std::io::Read;
 use std::path::Path;
 use std::sync::{LazyLock, OnceLock};
@@ -135,11 +134,8 @@ pub fn script_head(path: &Path) -> String {
 /// Les premiers octets d'un fichier ordinaire (le lien suivi) ; rien pour une file nommée, que
 /// l'ouvrir bloquerait, ni pour un dossier ou un fichier illisible.
 fn read_head(path: &Path, limit: u64) -> Option<Vec<u8>> {
-    if !fs::metadata(path).ok()?.is_file() {
-        return None;
-    }
     let mut head = Vec::new();
-    File::open(path)
+    crate::open_regular(path)
         .ok()?
         .take(limit)
         .read_to_end(&mut head)

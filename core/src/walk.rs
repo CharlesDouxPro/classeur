@@ -3,7 +3,9 @@
 //! Même résultat, dans le même ordre, que l'ancien `scan.walk` en Python (`os.walk` trié) :
 //! - fichiers et dossiers cachés : sautés sans être signalés ;
 //! - laissés en place : liens, catalogues Lightroom, identifiants, paquets, projets de code
-//!   (`is_code_tree`), scripts qui citent un voisin et ce voisin, pages web et leur dossier.
+//!   (`is_code_tree`), scripts qui citent un voisin et ce voisin, pages web et leur dossier ;
+//! - une différence voulue : les fichiers spéciaux (files nommées, prises, périphériques) restent
+//!   aussi en place. L'ancien parcours les rendait, et les ouvrir pouvait bloquer pour toujours.
 //!
 //! La différence est dans la façon : l'arborescence est lue une fois ([`crate::tree`]), le
 //! début de chaque script aussi, et les dossiers sont traités en parallèle. L'ancien parcours
@@ -35,6 +37,10 @@ pub type Known = HashSet<Stamp>;
 pub struct Walked {
     pub files: Vec<PathBuf>,
     pub ignored: Vec<PathBuf>,
+    /// L'état de chaque fichier de *files*, pris avant d'y flairer des identifiants (rien s'il
+    /// n'a pas pu être lu). C'est le seul que l'index peut retenir comme « sans identifiants » :
+    /// un fichier réécrit après coup aura un autre état, et sera flairé à nouveau.
+    pub stamps: Vec<Option<Stamp>>,
 }
 
 /// Parcourt *root* : (fichiers à analyser, éléments laissés en place), dans l'ordre de Python.
@@ -75,20 +81,30 @@ impl<'k> Walker<'k> {
     fn visit(&self, path: &Path, dir: &Dir) -> Walked {
         let mut found = Walked::default();
         let subdirs = dir.entries.iter().filter(|e| e.to_dir && !e.is_hidden());
-        let dirs = split(path, subdirs, &mut found.ignored, |e| {
-            self.stays_whole(&path.join(&e.name), e)
-        });
+        let (dirs, _): (Vec<&Entry>, Vec<()>) = split(path, subdirs, &mut found.ignored, |e| {
+            (!self.stays_whole(&path.join(&e.name), e)).then_some(())
+        })
+        .into_iter()
+        .unzip();
         let loose = dir.entries.iter().filter(|e| !e.to_dir && !e.is_hidden());
-        let files = split(path, loose, &mut found.ignored, |e| {
-            self.set_aside(&path.join(&e.name), e) // laissé en place, jamais lu ni indexé
-        });
+        let (files, stamps): (Vec<&Entry>, Vec<Option<Stamp>>) =
+            split(path, loose, &mut found.ignored, |e| {
+                self.check(&path.join(&e.name), e) // rien : laissé en place, jamais lu ni indexé
+            })
+            .into_iter()
+            .unzip();
 
         let (tied_files, tied_dirs) = self.tied(path, &files, &dirs);
         found.ignored.extend(joined(path, &dirs, &tied_dirs, true));
         found
             .ignored
             .extend(joined(path, &files, &tied_files, true));
-        found.files.extend(joined(path, &files, &tied_files, false));
+        for ((entry, stamp), tied) in files.iter().zip(stamps).zip(&tied_files) {
+            if !tied {
+                found.files.push(path.join(&entry.name));
+                found.stamps.push(stamp);
+            }
+        }
 
         let kept: Vec<&Entry> = dirs
             .iter()
@@ -107,28 +123,30 @@ impl<'k> Walker<'k> {
         for walked in below {
             found.files.extend(walked.files);
             found.ignored.extend(walked.ignored);
+            found.stamps.extend(walked.stamps);
         }
         found
     }
 
-    /// Un fichier laissé en place sans être lu : lien, catalogue Lightroom, identifiants.
-    fn set_aside(&self, path: &Path, entry: &Entry) -> bool {
+    /// Rien pour un fichier laissé en place sans être lu : lien, fichier spécial, catalogue
+    /// Lightroom, identifiants. Sinon, son état pris avant de le flairer ([`Walked::stamps`]) ;
+    /// un fichier déjà analysé dans cet état n'est pas rouvert.
+    fn check(&self, path: &Path, entry: &Entry) -> Option<Option<Stamp>> {
         let name = entry.bytes();
-        if entry.kind == Kind::Symlink
+        if entry.kind != Kind::File
             || ATOMIC_FILE_SUFFIXES
                 .iter()
                 .any(|end| name.ends_with(end.as_bytes()))
             || rules::has_secret_name(path)
         {
-            return true;
+            return None;
         }
-        !self.unchanged(path) && rules::has_secret_content(path)
-    }
-
-    /// Vrai pour un fichier déjà analysé qui n'a pas changé depuis.
-    fn unchanged(&self, path: &Path) -> bool {
-        !self.known.is_empty()
-            && hash::stamp(path).is_ok_and(|now| now.inode != 0 && self.known.contains(&now))
+        let stamp = hash::stamp(path).ok();
+        let unchanged = stamp.is_some_and(|now| now.inode != 0 && self.known.contains(&now));
+        if !unchanged && rules::has_secret_content(path) {
+            return None;
+        }
+        Some(stamp)
     }
 
     /// Un sous-dossier à laisser entier : lien, paquet, `node_modules`, projet de code.
@@ -241,22 +259,21 @@ impl<'k> Walker<'k> {
     }
 }
 
-/// Range *entries* : celles que *aside* écarte vont dans *ignored* (chemin complet), les autres
-/// sont rendues, dans l'ordre. *aside* est évalué en parallèle.
-fn split<'d>(
+/// Trie *entries* : celles que *keep* écarte (rien) vont dans *ignored*, en chemin complet ; les
+/// autres sont rendues dans l'ordre, avec ce que *keep* en dit. *keep* est évalué en parallèle.
+fn split<'d, T: Send>(
     path: &Path,
     entries: impl Iterator<Item = &'d Entry>,
     ignored: &mut Vec<PathBuf>,
-    aside: impl Fn(&Entry) -> bool + Sync,
-) -> Vec<&'d Entry> {
+    keep: impl Fn(&Entry) -> Option<T> + Sync,
+) -> Vec<(&'d Entry, T)> {
     let entries: Vec<&Entry> = entries.collect();
-    let flags: Vec<bool> = entries.par_iter().map(|e| aside(e)).collect();
+    let verdicts: Vec<Option<T>> = entries.par_iter().map(|e| keep(e)).collect();
     let mut kept = Vec::new();
-    for (entry, aside) in entries.into_iter().zip(flags) {
-        if aside {
-            ignored.push(path.join(&entry.name));
-        } else {
-            kept.push(entry);
+    for (entry, verdict) in entries.into_iter().zip(verdicts) {
+        match verdict {
+            Some(value) => kept.push((entry, value)),
+            None => ignored.push(path.join(&entry.name)),
         }
     }
     kept
@@ -447,7 +464,22 @@ mod tests {
             .unwrap();
         assert!(status.success());
         let walked = walk(tmp.path());
-        assert_eq!(names(tmp.path(), &walked.files), ["a.py", "tube.py"]);
+        assert_eq!(names(tmp.path(), &walked.files), ["a.py"]);
+        assert_eq!(
+            names(tmp.path(), &walked.ignored),
+            ["tube.py"],
+            "laissée en place"
+        );
+    }
+
+    #[test]
+    fn each_file_comes_with_its_state_before_the_sniff() {
+        let tmp = sandbox(&[("a.txt", "x"), ("b/c.txt", "yy")]);
+        let walked = walk(tmp.path());
+        let expected: Vec<Option<Stamp>> =
+            walked.files.iter().map(|f| hash::stamp(f).ok()).collect();
+        assert_eq!(walked.stamps, expected);
+        assert_eq!(walked.stamps.len(), 2);
     }
 
     #[test]

@@ -17,6 +17,9 @@ pub mod walk;
 #[cfg(feature = "python")]
 mod python;
 
+use std::fs::{File, OpenOptions};
+use std::io;
+use std::path::Path;
 use std::sync::OnceLock;
 use std::thread;
 
@@ -27,6 +30,10 @@ use rayon::{ThreadPool, ThreadPoolBuilder};
 /// avec 16, sur un Mac M4 Max.
 const DISK_THREADS_MAX: usize = 8;
 
+/// Pile de chaque fil : le parcours descend d'un appel par niveau de dossier, et les fils de rayon
+/// s'empilent des tâches volées en attendant. Réservée, pas occupée ; un dépassement tuerait l'appli.
+const DISK_THREAD_STACK_BYTES: usize = 64 * 1024 * 1024;
+
 /// Fait *work* avec au plus [`DISK_THREADS_MAX`] fils : pour tout ce qui ouvre des fichiers.
 pub(crate) fn on_disk_threads<R: Send>(work: impl FnOnce() -> R + Send) -> R {
     static POOL: OnceLock<Option<ThreadPool>> = OnceLock::new();
@@ -34,6 +41,7 @@ pub(crate) fn on_disk_threads<R: Send>(work: impl FnOnce() -> R + Send) -> R {
         let cores = thread::available_parallelism().map_or(1, |n| n.get());
         ThreadPoolBuilder::new()
             .num_threads(cores.min(DISK_THREADS_MAX))
+            .stack_size(DISK_THREAD_STACK_BYTES)
             .thread_name(|i| format!("classeur-disque-{i}"))
             .build()
             .ok()
@@ -41,5 +49,26 @@ pub(crate) fn on_disk_threads<R: Send>(work: impl FnOnce() -> R + Send) -> R {
     match pool {
         Some(pool) => pool.install(work),
         None => work(),
+    }
+}
+
+/// Ouvre *path* s'il est un fichier ordinaire, sans jamais attendre : une file nommée glissée à sa
+/// place après coup s'ouvre sans bloquer, puis est refusée.
+pub(crate) fn open_regular(path: &Path) -> io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK); // sans effet sur la lecture d'un fichier ordinaire
+    }
+    let file = options.open(path)?;
+    if file.metadata()?.is_file() {
+        Ok(file)
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "pas un fichier ordinaire",
+        ))
     }
 }
